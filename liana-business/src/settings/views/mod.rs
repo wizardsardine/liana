@@ -45,7 +45,7 @@ pub fn wallet_view(state: &BusinessSettingsUI) -> Element<'_, Msg> {
 
     let descriptor_card = descriptor_card(
         state.wallet.main_descriptor.to_string(),
-        None,
+        Some(Msg::CopyDescriptor),
         None,
         Msg::ExportEncryptedDescriptor,
         Msg::RegisterWallet,

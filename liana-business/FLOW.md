@@ -630,7 +630,7 @@ The settings UI is implemented in `src/settings/ui.rs`, with four sections:
   default), saved as `hide_buy_sell` on the wallet's entry of the user's
   settings blob (`update_remote_settings()`, the entry added when missing).
   Until liana-backend serves the settings, the choice lasts for the session.
-- **Wallet** - the descriptor, register it on a signing device, the human readable
+- **Wallet** - the descriptor, copy it, register it on a signing device, the human readable
   policy (`display_policy()`, shared with liana-gui), export the
   encrypted descriptor backup (BIP138 `.bip138` file). There is no privacy mode
   in liana-business: the backup always stores the common derivation paths.

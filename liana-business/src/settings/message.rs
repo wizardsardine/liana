@@ -27,6 +27,8 @@ pub enum Msg {
     /// Register wallet on selected device.
     RegisterWallet,
 
+    CopyDescriptor,
+
     ExportEncryptedDescriptor,
 
     ExportWallet,
