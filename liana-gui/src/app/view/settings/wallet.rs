@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use iced::{
     widget::{column, row, tooltip::Position, Column, Space},
@@ -74,12 +74,12 @@ pub fn wallet_settings<'a>(
     );
 
     // --------------------------- Policy card ---------------------------
-    let policy_card = card::simple(display_policy(
-        descriptor.policy(),
-        keys_aliases,
-        provider_keys,
-    ))
-    .width(Length::Fill);
+    let aliases = keys_aliases
+        .iter()
+        .map(|(fg, alias)| (*fg, alias.value.clone()))
+        .collect();
+    let policy_card = card::simple(display_policy(descriptor.policy(), &aliases, provider_keys))
+        .width(Length::Fill);
 
     // -------------------------- Aliases card ---------------------------
     let w_alias_title = new::h3_semi(t!("settings-wallet-alias")).into();
@@ -141,11 +141,11 @@ pub fn wallet_settings<'a>(
     dashboard(&Menu::Settings, cache, warning, content)
 }
 
-fn display_policy<'a>(
+pub fn display_policy<'a, M: 'static>(
     policy: LianaPolicy,
-    keys_aliases: &'a [(Fingerprint, form::Value<String>)],
-    provider_keys: &'a HashSet<Fingerprint>,
-) -> Element<'a, Message> {
+    keys_aliases: &HashMap<Fingerprint, String>,
+    provider_keys: &HashSet<Fingerprint>,
+) -> Element<'a, M> {
     let (primary_threshold, primary_keys) = policy.primary_path().thresh_origins();
     let recovery_paths = policy.recovery_paths();
 
@@ -217,18 +217,15 @@ fn display_policy<'a>(
         .into()
 }
 
-fn signers_row<'a>(
+fn signers_row<'a, M: 'static>(
     keys: &[Fingerprint],
-    keys_aliases: &'a [(Fingerprint, form::Value<String>)],
-) -> Row<'a, Message> {
+    keys_aliases: &HashMap<Fingerprint, String>,
+) -> Row<'a, M> {
     keys.iter()
         .enumerate()
         .fold(Row::new().spacing(HSpacing::S), |row, (i, k)| {
-            let content: Element<'a, Message> = if let Some(alias) = keys_aliases
-                .iter()
-                .find(|(fg, a)| fg == k && !a.value.is_empty())
-                .map(|(_, f)| &f.value)
-            {
+            let alias = keys_aliases.get(k).filter(|alias| !alias.is_empty());
+            let content: Element<'a, M> = if let Some(alias) = alias {
                 tooltip_custom(
                     new::caption(k.to_string()),
                     new::b5_bold(alias),

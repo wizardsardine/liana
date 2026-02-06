@@ -1,6 +1,7 @@
 //! View functions for business settings UI.
 
 use iced::{widget::column, Length};
+use liana_gui::app::view::settings::wallet::display_policy;
 use liana_i18n::{self as i18n, t, SupportedLocale};
 use liana_ui::{
     component::{
@@ -50,6 +51,13 @@ pub fn wallet_view(state: &BusinessSettingsUI) -> Element<'_, Msg> {
         Msg::RegisterWallet,
     );
 
+    let policy_card = card::simple(display_policy(
+        state.wallet.main_descriptor.policy(),
+        &state.wallet.keys_aliases,
+        &state.wallet.provider_keys,
+    ))
+    .width(Length::Fill);
+
     let encrypt = labelled_checkbox(
         new::caption(t!("settings-export-wallet-encrypt")),
         state.encrypt_wallet_backup,
@@ -58,7 +66,7 @@ pub fn wallet_view(state: &BusinessSettingsUI) -> Element<'_, Msg> {
     let export_wallet =
         export_section_with_footer(ImportExportKind::ExportWallet, Msg::ExportWallet, encrypt);
 
-    column![header, descriptor_card, export_wallet]
+    column![header, descriptor_card, policy_card, export_wallet]
         .spacing(VSpacing::L)
         .width(Length::Fill)
         .into()
