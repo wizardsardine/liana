@@ -1,10 +1,12 @@
 use async_hwi::{DeviceKind, Version};
+use bip377::ll::response::Capability;
 use liana::miniscript::{
     bitcoin::bip32::{ChildNumber, Fingerprint},
     descriptor::DescriptorPublicKey,
 };
 
 use crate::{
+    airgap::device::AirgappedDevice,
     app::settings::ProviderKey,
     hw::{is_compatible_with_tapminiscript, min_taproot_version},
     t,
@@ -19,6 +21,7 @@ const ENABLE_COSIGNER_KEYS: bool = true;
 pub enum KeySource {
     /// A hardware signing device with the given kind and version.
     Device(DeviceKind, Option<Version>),
+    Airgapped(AirgappedDevice),
     /// A hot signer on the user's computer.
     HotSigner,
     /// A manually inserted xpub.
@@ -44,29 +47,37 @@ impl KeySource {
         }
     }
 
-    pub fn is_compatible_taproot(&self) -> bool {
-        if let KeySource::Device(ref device_kind, ref version) = self {
-            is_compatible_with_tapminiscript(device_kind, version.as_ref())
-        } else {
-            true
+    /// Whether this key can sign a taproot descriptor, or a segwit one.
+    pub fn is_compatible(&self, use_taproot: bool) -> bool {
+        match self {
+            KeySource::Device(device_kind, version) => {
+                !use_taproot || is_compatible_with_tapminiscript(device_kind, version.as_ref())
+            }
+            KeySource::Airgapped(device) => device.capabilities.supports(if use_taproot {
+                Capability::MiniscriptTaproot
+            } else {
+                Capability::MiniscriptSegwitV0
+            }),
+            _ => true,
         }
     }
 
-    /// Why this key cannot sign a taproot descriptor: either its firmware is
-    /// too old, or its kind will never support tapminiscript.
-    pub fn taproot_warning(&self) -> Option<String> {
-        let KeySource::Device(device_kind, version) = self else {
-            return None;
-        };
-        if is_compatible_with_tapminiscript(device_kind, version.as_ref()) {
+    /// Why this key cannot sign a taproot descriptor, or a segwit one: the firmware of its
+    /// device is too old, or the device will never support it.
+    pub fn compatibility_warning(&self, use_taproot: bool) -> Option<String> {
+        if self.is_compatible(use_taproot) {
             return None;
         }
-        Some(match min_taproot_version(device_kind) {
-            Some(required) => t!(
-                "hw-taproot-firmware-outdated",
-                version = required.to_string()
-            ),
-            None => t!("hw-no-taproot-miniscript"),
+        Some(match self {
+            KeySource::Device(device_kind, _) => match min_taproot_version(device_kind) {
+                Some(required) => t!(
+                    "hw-taproot-firmware-outdated",
+                    version = required.to_string()
+                ),
+                None => t!("hw-no-taproot-miniscript"),
+            },
+            _ if use_taproot => t!("hw-no-taproot-miniscript"),
+            _ => t!("hw-no-segwit-miniscript"),
         })
     }
 
@@ -92,9 +103,17 @@ impl KeySource {
     pub fn kind(&self) -> KeySourceKind {
         match self {
             Self::Device(_, _) => KeySourceKind::Device,
+            Self::Airgapped(_) => KeySourceKind::Airgapped,
             Self::HotSigner => KeySourceKind::HotSigner,
             Self::Manual => KeySourceKind::Manual,
             Self::Token(kind, _) => KeySourceKind::Token(*kind),
+        }
+    }
+
+    pub fn airgapped_signer(&self) -> Option<&AirgappedDevice> {
+        match self {
+            KeySource::Airgapped(signer) => Some(signer),
+            _ => None,
         }
     }
 
@@ -128,6 +147,7 @@ impl KeySource {
 pub enum KeySourceKind {
     /// A hardware signing device.
     Device,
+    Airgapped,
     /// A hot signer.
     HotSigner,
     /// A manually inserted xpub.
@@ -277,5 +297,57 @@ impl PathWarning {
             Self::KeySourceKindDisallowed => t!("installer-path-key-source-disallowed"),
         }
         .to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::str::FromStr;
+
+    use bip377::ll::response::{Capabilities, FirmwareVersion, ReleaseFlag};
+    use liana::miniscript::bitcoin::bip32::Fingerprint;
+
+    use crate::{airgap::device::AirgappedDevice, installer::descriptor::KeySource};
+
+    fn qr_signer(capabilities: u32) -> KeySource {
+        KeySource::Airgapped(AirgappedDevice {
+            fingerprint: Fingerprint::from_str("9f141cf0").unwrap(),
+            alias: None,
+            vendor: "Blockstream".to_owned(),
+            model: "Jade".to_owned(),
+            version: FirmwareVersion {
+                major: 1,
+                minor: 0,
+                patch: 0,
+                flag: ReleaseFlag::Stable,
+            },
+            capabilities: Capabilities(capabilities),
+            registrations: Vec::new(),
+        })
+    }
+
+    #[test]
+    fn a_segwit_only_qr_signer_is_refused_in_taproot() {
+        let source = qr_signer(Capabilities::MINISCRIPT_SEGWIT_V0);
+        assert!(source.is_compatible(false));
+        assert!(source.compatibility_warning(false).is_none());
+        assert!(!source.is_compatible(true));
+        assert!(source.compatibility_warning(true).is_some());
+    }
+
+    #[test]
+    fn a_taproot_qr_signer_is_accepted_in_taproot() {
+        let source = qr_signer(Capabilities::MINISCRIPT_TAPROOT);
+        assert!(source.is_compatible(true));
+        assert!(source.compatibility_warning(true).is_none());
+        assert!(!source.is_compatible(false));
+        assert!(source.compatibility_warning(false).is_some());
+    }
+
+    #[test]
+    fn a_qr_signer_without_miniscript_is_refused_in_any_descriptor() {
+        let source = qr_signer(Capabilities::BIP380_DESCRIPTORS);
+        assert!(!source.is_compatible(false));
+        assert!(!source.is_compatible(true));
     }
 }
