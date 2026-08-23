@@ -7,7 +7,7 @@ use bip377::{
 };
 use liana::miniscript::bitcoin::{bip32, psbt};
 
-use crate::airgap::device::label;
+use crate::airgap::{camera::CameraFailure, device::label};
 
 #[derive(Debug, Clone, thiserror::Error)]
 pub enum Error {
@@ -20,7 +20,7 @@ pub enum Error {
     #[error("The device sent a request, not a response")]
     NotAResponse,
     #[error(
-        "This is the device's answer to an earlier request. Let it read the code above, \
+        "This is the device's answer to an earlier request. Let it read the code below, \
          then scan its new answer"
     )]
     RequestIdMismatch,
@@ -47,6 +47,8 @@ pub enum Error {
     InvalidPsbt(Arc<psbt::Error>),
     #[error("The device answered with unreadable data: {0}")]
     Unreadable(Arc<rust_bitcoin::Error>),
+    #[error(transparent)]
+    Camera(CameraFailure),
 }
 
 fn refusal<'a>(error: &response::Error, message: &'a str) -> &'a str {
