@@ -102,7 +102,7 @@ pub fn inheritance_template<'a>(
                 &key.name,
                 color::GREEN,
                 t!("installer-primary-key"),
-                use_taproot.then(|| key.source.taproot_warning()).flatten(),
+                key.source.compatibility_warning(use_taproot),
                 use_taproot.then(|| key.source.taproot_note()).flatten(),
                 true,
             )
@@ -125,7 +125,7 @@ pub fn inheritance_template<'a>(
                 &key.name,
                 color::WHITE,
                 t!("installer-inheritance-key"),
-                use_taproot.then(|| key.source.taproot_warning()).flatten(),
+                key.source.compatibility_warning(use_taproot),
                 use_taproot.then(|| key.source.taproot_note()).flatten(),
                 true,
             )
