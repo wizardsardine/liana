@@ -9,12 +9,15 @@ use crate::{
     component::{
         address::address as address_view,
         amount::{amount_column_width, amount_with_fiat_tooltip, AmountSize, FiatAmount},
-        button, card, panels, pill,
+        button, card,
+        label::EDITABLE_LABEL_MIN_WIDTH,
+        panels, pill,
         text::new,
     },
+    p_row,
     spacing::{HSpacing, VSpacing},
     theme,
-    widget::{Container, Element, Fit, Row, SpaceExt},
+    widget::{priority, Container, Element, Fit, Row, SpaceExt},
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -62,9 +65,13 @@ pub fn coin_entry<'a, M: Clone + 'static>(
         .spacing(HSpacing::L)
         .align_y(Alignment::Center);
     let header = if editing {
-        row![label]
+        p_row![label]
     } else {
-        row![label, Space::fill_width(), right]
+        p_row![
+            priority::truncate(1, EDITABLE_LABEL_MIN_WIDTH, label),
+            Space::fill_width(),
+            right
+        ]
     }
     .align_y(Alignment::Center)
     .spacing(HSpacing::L)

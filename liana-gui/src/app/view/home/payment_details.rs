@@ -11,11 +11,13 @@ use liana_ui::{
         amount::{amount_with_fiat_tooltip, AmountSize, FiatAmount},
         button::btn_see_more_details,
         form,
+        label::EDITABLE_LABEL_MIN_WIDTH,
         panels::{fees_row, home::payment::kind_icon, transactions},
         pill, section,
     },
+    p_row,
     spacing::{HSpacing, VSpacing},
-    widget::{Element, SpaceExt},
+    widget::{priority, Element, SpaceExt},
 };
 
 use crate::{
@@ -61,9 +63,12 @@ pub fn payment_details_view<'a>(
         &label,
         LabelSize::Display,
     );
-    let label_row = row![payment_label, confirmed]
-        .spacing(VSpacing::L)
-        .align_y(Alignment::Center);
+    let label_row = p_row![
+        priority::truncate(1, EDITABLE_LABEL_MIN_WIDTH, payment_label),
+        confirmed
+    ]
+    .spacing(VSpacing::L)
+    .align_y(Alignment::Center);
     let amount = tx.tx.output[output_index].value;
     let amount = amount_with_fiat_tooltip(
         &amount,
