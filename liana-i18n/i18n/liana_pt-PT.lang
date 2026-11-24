@@ -2358,8 +2358,10 @@ settings-export-transactions-description
 settings-export-wallet => "Export wallet" => "Exportar carteira"
 
 settings-export-wallet-description
-=> "File (not encrypted) with wallet info useful to sync labels and data on other devices."
-=> "Ficheiro (não encriptado) com informação da carteira, útil para sincronizar etiquetas e dados noutros dispositivos.";;
+=> "File with wallet info useful to sync labels and data on other devices."
+=> "Ficheiro com informação da carteira, útil para sincronizar etiquetas e dados noutros dispositivos.";;
+
+settings-export-wallet-encrypt => "Encrypt with the wallet's keys (BIP-138)" => NONE
 
 settings-fiat-price => "Fiat price:" => "Preço em moeda fiduciária:"
 
