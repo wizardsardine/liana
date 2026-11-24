@@ -198,8 +198,11 @@ impl Step for ImportDescriptor {
                         backup.network = self.network.into();
 
                         self.imported_descriptor.value = desc;
+                        self.imported_aliases = backup
+                            .accounts
+                            .first()
+                            .map(|account| account.key_settings());
                         self.imported_backup = Some(backup);
-                        self.imported_aliases = None;
                         self.modal = ImportDescriptorModal::None;
                     } else {
                         self.modal = ImportDescriptorModal::None;
@@ -721,18 +724,32 @@ impl From<BackupDescriptor> for Box<dyn Step> {
 mod tests {
     use std::{path::PathBuf, str::FromStr};
 
+    use bip138::descriptor::dpk_to_root_pk;
     use bip377::ll::response::{Capabilities, FirmwareVersion, ReleaseFlag};
-    use liana::{descriptors::LianaDescriptor, miniscript::bitcoin::Network};
+    use liana::{
+        descriptors::LianaDescriptor,
+        miniscript::bitcoin::{bip32::Fingerprint, Network},
+    };
 
     use crate::{
         airgap::device::{AirgappedDevice, Registration},
         dir::LianaDirectory,
+        export::encrypt_wallet_backup,
+        hw::HardwareWallets,
         installer::{
             context::{Context, RemoteBackend},
-            step::{descriptor::RegisterDescriptor, Step},
+            decrypt::{decrypt_descriptor_with_pk, DecryptModal},
+            message::Message,
+            step::{
+                descriptor::{ImportDescriptor, RegisterDescriptor},
+                import_descriptor::ImportDescriptorModal,
+                Step,
+            },
         },
     };
 
+    const BACKUP: &str = include_str!("../../../../test_assets/backup/liana.bip139");
+    const DESCRIPTOR: &str = include_str!("../../../../test_assets/backup/wallet.descriptor");
     const DESC: &str = "wsh(or_d(multi(2,[ffd63c8d/48'/1'/0'/2']tpubDExA3EC3iAsPxPhFn4j6gMiVup6V2eH3qKyk69RcTc9TTNRfFYVPad8bJD5FCHVQxyBT4izKsvr7Btd2R4xmQ1hZkvsqGBaeE82J71uTK4N/<0;1>/*,[de6eb005/48'/1'/0'/2']tpubDFGuYfS2JwiUSEXiQuNGdT3R7WTDhbaE6jbUhgYSSdhmfQcSx7ZntMPPv7nrkvAqjpj3jX9wbhSGMeKVao4qAzhbNyBi7iQmv5xxQk6H6jz/<0;1>/*),and_v(v:pkh([ffd63c8d/48'/1'/0'/2']tpubDExA3EC3iAsPxPhFn4j6gMiVup6V2eH3qKyk69RcTc9TTNRfFYVPad8bJD5FCHVQxyBT4izKsvr7Btd2R4xmQ1hZkvsqGBaeE82J71uTK4N/<2;3>/*),older(3))))#p9ax3xxp";
 
     fn context(descriptor: &LianaDescriptor, signer: &AirgappedDevice) -> Context {
@@ -780,5 +797,28 @@ mod tests {
             ctx.airgapped_signers[&signer.fingerprint].registration(&descriptor.checksum()),
             Some(&registration)
         );
+    }
+
+    #[test]
+    fn an_encrypted_backup_restores_the_key_aliases() {
+        let network = Network::Testnet;
+        let directory = LianaDirectory::new("/liana".into());
+        let descriptor = LianaDescriptor::from_str(DESCRIPTOR.trim()).unwrap();
+        let bytes = encrypt_wallet_backup(BACKUP, &descriptor, true).unwrap();
+        let key = dpk_to_root_pk(&descriptor.spendable_keys()[0]).unwrap();
+        let decrypted = decrypt_descriptor_with_pk(&bytes, key).unwrap();
+
+        let mut step = ImportDescriptor::new(network);
+        step.modal = ImportDescriptorModal::Decrypt(DecryptModal::new(bytes, network));
+        let mut hws = HardwareWallets::new(directory.clone(), network);
+        let _ = step.update(&mut hws, Message::Decrypt(decrypted));
+        let mut ctx = Context::new(network, directory, RemoteBackend::None);
+        assert!(step.apply(&mut ctx));
+
+        let alice = &ctx.keys[&Fingerprint::from_str("73c5da0a").unwrap()];
+        assert_eq!(alice.name, "Alice");
+        let carol = &ctx.keys[&Fingerprint::from_str("28645006").unwrap()];
+        assert_eq!(carol.name, "Carol");
+        assert!(carol.provider_key);
     }
 }
