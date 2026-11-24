@@ -297,6 +297,7 @@ pub fn register_wallet_modal<'a>(
     processing: bool,
     chosen_hw: Option<usize>,
     registered: &HashSet<Fingerprint>,
+    options_open: bool,
 ) -> Element<'a, Message> {
     let signers =
         hws.iter()
@@ -345,9 +346,23 @@ pub fn register_wallet_modal<'a>(
         ))
     });
 
+    let no_devices = (hws.is_empty() && wallet.airgapped_signers.is_empty())
+        .then(modal::modal_no_devices_placeholder);
+    let options = modal::optional_section(
+        options_open,
+        t!("common-other-options"),
+        || Message::Settings(SettingsMessage::ShowRegisterOptions(true)),
+        || Message::Settings(SettingsMessage::ShowRegisterOptions(false)),
+    );
+    let add = options_open.then(|| {
+        modal::add_qr_signer_entry(Some(|| {
+            Message::Settings(SettingsMessage::AddAirgappedSigner)
+        }))
+    });
     let title = new::h3_semi(t!("settings-select-device")).width(Length::Fill);
-    let devices = column![title, signers]
+    let devices = column![title, no_devices, signers, options, add]
         .spacing(VSpacing::S)
+        .align_x(Alignment::Center)
         .width(Length::Fill);
     let warning = warning.map(|w| warn(Some(w)));
 

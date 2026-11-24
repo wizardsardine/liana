@@ -130,6 +130,8 @@ pub enum SettingsMessage {
     AboutSection,
     RegisterWallet,
     RegisterAirgappedSigner(Fingerprint),
+    AddAirgappedSigner,
+    ShowRegisterOptions(bool),
     FingerprintAliasEdited(Fingerprint, String),
     WalletAliasEdited(String),
     Save,
