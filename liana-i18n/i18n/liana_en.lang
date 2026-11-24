@@ -1779,6 +1779,9 @@ settings-not-running => "Not running"
 
 settings-other-formats => "Other formats"
 
+settings-remove-qr-signer
+=> "Forget the signing device #{$fingerprint}? It will no longer be offered for QR code exchanges in any wallet, and its key stays in the wallets.";;
+
 settings-rescan-success => "Successfully rescanned the blockchain"
 
 settings-rescanning => "Rescanning...{$progress}%"
