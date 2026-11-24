@@ -2329,6 +2329,18 @@ settings-date-invalid => "Provided date is invalid" => "La data fornita non è v
 
 settings-day => "Day:" => "Giorno:"
 
+settings-device-fingerprint => "Fingerprint" => NONE
+
+settings-device-model => "Model" => NONE
+
+settings-device-registered => "Registered on this wallet" => NONE
+
+settings-device-vendor => "Vendor" => NONE
+
+settings-devices-empty
+=> "No signing device recorded yet. They are added by QR code."
+=> NONE;;
+
 settings-email-invalid => "Email is invalid" => "Email non valida"
 
 settings-exchange-rate-source
@@ -2407,6 +2419,10 @@ settings-not-running => "Not running" => "Non in esecuzione"
 
 settings-other-formats => "Other formats" => "Altri formati"
 
+settings-remove-device
+=> "Forget the signing device #{$fingerprint}? It is removed from the signing devices of every wallet, and its key stays in the wallets."
+=> NONE;;
+
 settings-rescan-success
 => "Successfully rescanned the blockchain"
 => "Scansione della blockchain completata";;
@@ -2420,6 +2436,8 @@ settings-running => "Running" => "In esecuzione"
 settings-section-about => "About" => "Informazioni"
 
 settings-section-backend => "Backend" => "Backend"
+
+settings-section-devices => "Signing devices" => NONE
 
 settings-section-general => "General" => "Generale"
 

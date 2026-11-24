@@ -396,7 +396,7 @@ fn account_body<'a, M: 'a>(email: impl Display, connecting: bool) -> Element<'a,
 }
 
 /// Append a delete (cross) button after a [`EntryWidth::Deletable`] entry, in the reserved slot.
-fn with_delete_button<'a, M: Clone + 'a>(
+pub fn with_delete_button<'a, M: Clone + 'a>(
     entry: Element<'a, M>,
     on_delete: Option<M>,
 ) -> Element<'a, M> {

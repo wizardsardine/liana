@@ -963,6 +963,10 @@ pub fn btn_add_wallet<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
     auxiliary(Some(icon::plus_icon()), t!("btn-add-wallet"), msg)
 }
 
+pub fn btn_add_qr_signer<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
+    auxiliary(Some(icon::qr_icon()), t!("settings-add-qr-signer"), msg)
+}
+
 /// Full-width "Show QR Code" button for an optional modal section, with an
 /// optional tooltip.
 pub fn btn_show_qr_section<'a, M: 'a + 'static>(
