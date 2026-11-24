@@ -789,6 +789,24 @@ pub async fn record_airgapped_signer(
     Ok(Arc::new(wallet))
 }
 
+/// Forgets the device on every wallet.
+pub async fn remove_airgapped_signer(
+    data_dir: LianaDirectory,
+    network: Network,
+    fingerprint: Fingerprint,
+    wallet: Arc<Wallet>,
+) -> Result<Arc<Wallet>, Error> {
+    let mut wallet = wallet.as_ref().clone();
+    wallet
+        .airgapped_signers
+        .retain(|signer| signer.fingerprint != fingerprint);
+    write_airgapped_signers(data_dir, network, |devices| {
+        devices.retain(|device| device.fingerprint != fingerprint)
+    })
+    .await?;
+    Ok(Arc::new(wallet))
+}
+
 async fn write_airgapped_signers(
     data_dir: LianaDirectory,
     network: Network,
@@ -803,4 +821,81 @@ async fn write_airgapped_signers(
     )
     .await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{str::FromStr, sync::Arc};
+
+    use bip377::ll::response::{Capabilities, FirmwareVersion, ReleaseFlag};
+    use liana::{
+        descriptors::LianaDescriptor,
+        miniscript::bitcoin::{bip32::Fingerprint, Network},
+        temp_dir::TempDir,
+    };
+
+    use crate::{
+        airgap::device::{AirgappedDevice, Registration},
+        app::{
+            settings::{LianaSettings, SETTINGS_FILE_NAME},
+            state::settings::wallet::remove_airgapped_signer,
+            wallet::Wallet,
+        },
+        dir::LianaDirectory,
+    };
+
+    const DESCRIPTOR: &str =
+        include_str!("../../../../test_assets/airgap/multisig-testnet.descriptor");
+
+    #[tokio::test]
+    async fn removing_a_device_forgets_it_on_every_wallet() {
+        let tmp_dir = TempDir::new();
+        let data_dir = LianaDirectory::new(tmp_dir.path().to_path_buf());
+        let network = Network::Testnet;
+        let network_dir = data_dir.network_directory(network);
+        network_dir.init().unwrap();
+
+        let wallet = Wallet::new(LianaDescriptor::from_str(DESCRIPTOR.trim()).unwrap());
+        let fingerprint = Fingerprint::from_str("9f141cf0").unwrap();
+        let mut device = AirgappedDevice {
+            fingerprint,
+            alias: None,
+            vendor: "Vendor".to_owned(),
+            model: "Model".to_owned(),
+            version: FirmwareVersion {
+                major: 1,
+                minor: 0,
+                patch: 0,
+                flag: ReleaseFlag::Stable,
+            },
+            capabilities: Capabilities(Capabilities::BIP380_DESCRIPTORS),
+            registrations: Vec::new(),
+        };
+        device.record(Registration {
+            descriptor_checksum: Some(wallet.descriptor_checksum.clone()),
+            stored: Some(true),
+            proof: None,
+        });
+        device.record(Registration {
+            descriptor_checksum: Some("another".to_owned()),
+            stored: Some(true),
+            proof: Some(vec![1; 32]),
+        });
+        let mut other = device.clone();
+        other.fingerprint = Fingerprint::from_str("00000001").unwrap();
+        let settings = LianaSettings {
+            wallets: Vec::new(),
+            airgapped_signers: vec![device.clone(), other.clone()],
+        };
+        let path = network_dir.path().join(SETTINGS_FILE_NAME);
+        std::fs::write(&path, serde_json::to_vec(&settings).unwrap()).unwrap();
+
+        let wallet = wallet.with_airgapped_signers(&[device]);
+        let wallet = remove_airgapped_signer(data_dir, network, fingerprint, Arc::new(wallet))
+            .await
+            .unwrap();
+        assert!(wallet.airgapped_signers.is_empty());
+        let stored: LianaSettings = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(stored.airgapped_signers, vec![other]);
+    }
 }

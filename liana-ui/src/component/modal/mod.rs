@@ -451,6 +451,7 @@ where
         kind,
         alias,
         status,
+        button::EntryWidth::Standard,
         on_press,
     )
 }
@@ -468,7 +469,42 @@ where
     K: Display + 'a,
     A: Display + 'a,
 {
-    signer_entry(Tile::Qr, fingerprint, model, alias, status, on_press)
+    signer_entry(
+        Tile::Qr,
+        fingerprint,
+        model,
+        alias,
+        status,
+        button::EntryWidth::Standard,
+        on_press,
+    )
+}
+
+/// An air-gapped signer entry with a remove button, as wide as a standard entry.
+pub fn deletable_airgapped_signer_entry<'a, M, F, K, A>(
+    fingerprint: Option<F>,
+    model: Option<K>,
+    alias: Option<A>,
+    status: DeviceStatus,
+    on_press: Option<M>,
+    on_delete: Option<M>,
+) -> Element<'a, M>
+where
+    M: 'static + Clone,
+    F: Display + 'a,
+    K: Display + 'a,
+    A: Display + 'a,
+{
+    let entry = signer_entry(
+        Tile::Qr,
+        fingerprint,
+        model,
+        alias,
+        status,
+        button::EntryWidth::Deletable,
+        on_press,
+    );
+    list::with_delete_button(entry, on_delete)
 }
 
 pub fn add_qr_signer_entry<'a, Message, M>(on_press: Option<M>) -> Element<'a, Message>
@@ -492,6 +528,7 @@ fn signer_entry<'a, M, F, K, A>(
     kind: Option<K>,
     alias: Option<A>,
     status: DeviceStatus,
+    width: button::EntryWidth,
     on_press: Option<M>,
 ) -> Element<'a, M>
 where
@@ -510,7 +547,7 @@ where
         .align_y(Vertical::Center)
         .spacing(list::ENTRY_H_SPACING)
         .width(Length::Fill);
-    button::list_entry(row, None, button::EntryWidth::Standard, on_press)
+    button::list_entry(row, None, width, on_press)
 }
 
 /// Derivation-account picker: a dropdown over the Liana accounts for the given device.
