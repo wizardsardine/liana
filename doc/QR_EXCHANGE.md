@@ -19,7 +19,12 @@ The device must support [BIP-377](https://github.com/bitcoin/bips/pull/2353) mes
 - **Adding a device to an existing wallet**, for a wallet imported, created before, or whose key was
   added another way: in the wallet settings, "Register on device", then "Add a signing device by
   QR code". The device sends the keys at the wallet's derivation paths, and Liana adds it to the
-  wallet's signing devices if it holds one of the wallet's keys.
+  wallet's signing devices if it holds one of the wallet's keys. "Add a signing device by QR code"
+  in the "Signing devices" settings section does the same, then asks the device to register the
+  wallet.
+- **Removing a device**, in the "Signing devices" settings section, which lists every device
+  recorded: the cross next to a device removes it, after a confirmation. Liana no longer offers it
+  in any wallet, and its key stays in the wallets.
 - **Verifying a receive address**, from the receive screen: the device shows the address on its own
   screen, and Liana checks it is the one it expects.
 - **Signing a transaction**, from the PSBT screen: pick the device in the list of signers. A PSBT

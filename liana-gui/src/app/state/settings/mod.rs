@@ -1,4 +1,5 @@
 mod bitcoind;
+pub mod devices;
 mod general;
 pub mod wallet;
 
@@ -10,6 +11,7 @@ use iced::{Subscription, Task};
 use liana_ui::{component::form, widget::Element};
 
 use bitcoind::BitcoindSettingsState;
+use devices::DevicesSettingsState;
 use wallet::{save_privacy_mode, update_aliases, WalletSettingsState};
 
 use crate::{
@@ -160,6 +162,12 @@ impl SettingsUI<Message> for LianaSettingsUI {
                     .as_mut()
                     .map(|s| s.reload(daemon, wallet))
                     .unwrap_or_else(Task::none)
+            }
+            Message::View(view::Message::Settings(view::SettingsMessage::DevicesSection)) => {
+                self.setting = Some(
+                    DevicesSettingsState::new(self.data_dir.clone(), self.wallet.clone()).into(),
+                );
+                Task::none()
             }
             Message::WalletUpdated(Ok(wallet)) => {
                 self.wallet = wallet.clone();
