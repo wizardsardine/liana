@@ -21,6 +21,9 @@ pub enum Msg {
     /// Navigate to a section.
     SelectSection(Section),
 
+    /// Open the signing devices section.
+    DevicesSection,
+
     /// Register wallet on selected device.
     RegisterWallet,
 
