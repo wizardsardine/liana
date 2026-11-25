@@ -19,7 +19,7 @@ use crate::{
         cache::Cache,
         error::Error,
         message::Message,
-        settings::SettingsUI,
+        settings::{LianaSettings, SettingsUI},
         state::State,
         view::{self},
         wallet::Wallet,
@@ -163,7 +163,11 @@ impl SettingsUI<Message> for LianaSettingsUI {
             }
             Message::View(view::Message::Settings(view::SettingsMessage::DevicesSection)) => {
                 self.setting = Some(
-                    DevicesSettingsState::new(self.data_dir.clone(), self.wallet.clone()).into(),
+                    DevicesSettingsState::<LianaSettings>::new(
+                        self.data_dir.clone(),
+                        self.wallet.clone(),
+                    )
+                    .into(),
                 );
                 Task::none()
             }
