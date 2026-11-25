@@ -56,6 +56,8 @@ pub enum Error {
     NotSigned,
     #[error("The transaction came back without any new signature")]
     NoNewSignature,
+    #[error("The answer was not signed by the device {0}")]
+    NotSignedBy(Fingerprint),
     #[error("The signing device {0} is not saved")]
     NotSaved(Fingerprint),
     #[error("This device holds none of this wallet's keys")]
