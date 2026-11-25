@@ -1,9 +1,10 @@
+use std::marker::PhantomData;
 use std::sync::Arc;
 
 use bip377::{backend::rust_bitcoin::RustBitcoin, request};
 use iced::{Subscription, Task};
 
-use liana::miniscript::bitcoin::bip32::Fingerprint;
+use liana::miniscript::bitcoin::{bip32::Fingerprint, Network};
 use liana_ui::widget::{modal, Element};
 
 use crate::{
@@ -16,10 +17,12 @@ use crate::{
         error::Error,
         menu::Menu,
         message::Message,
+        settings::{LianaSettings, SettingsTrait},
         state::{
             airgap::{AirgapModal, AirgapOutcome, Message as AirgapMessage},
             settings::wallet::{
                 record_airgapped_registration, record_airgapped_signer, remove_airgapped_signer,
+                AirgappedSignerStore,
             },
             State,
         },
@@ -37,7 +40,7 @@ enum DeviceModal {
 }
 
 /// The settings section listing the recorded signing devices.
-pub struct DevicesSettingsState {
+pub struct DevicesSettingsState<S = LianaSettings> {
     data_dir: LianaDirectory,
     wallet: Arc<Wallet>,
     warning: Option<Error>,
@@ -45,9 +48,11 @@ pub struct DevicesSettingsState {
     /// The QR exchange adding a device: its keys, then the wallet registration.
     airgap: Option<AirgapModal>,
     processing: bool,
+    backend_signers: bool,
+    settings: PhantomData<fn() -> S>,
 }
 
-impl DevicesSettingsState {
+impl<S: SettingsTrait> DevicesSettingsState<S> {
     pub fn new(data_dir: LianaDirectory, wallet: Arc<Wallet>) -> Self {
         Self {
             data_dir,
@@ -56,7 +61,22 @@ impl DevicesSettingsState {
             modal: None,
             airgap: None,
             processing: false,
+            backend_signers: false,
+            settings: PhantomData,
         }
+    }
+
+    pub fn with_backend_signers(mut self) -> Self {
+        self.backend_signers = true;
+        self
+    }
+
+    fn store(
+        &self,
+        daemon: Arc<dyn Daemon + Sync + Send>,
+        network: Network,
+    ) -> AirgappedSignerStore {
+        AirgappedSignerStore::new(self.backend_signers, self.data_dir.clone(), daemon, network)
     }
 
     fn open_airgap(
@@ -82,7 +102,12 @@ impl DevicesSettingsState {
     }
 
     /// Records the device that sent its keys, then asks it to register the wallet.
-    fn on_scanned_signer(&mut self, signer: Signer, cache: &Cache) -> Task<Message> {
+    fn on_scanned_signer(
+        &mut self,
+        signer: Signer,
+        daemon: Arc<dyn Daemon + Sync + Send>,
+        cache: &Cache,
+    ) -> Task<Message> {
         if !signer.holds_keys_of(&self.wallet.main_descriptor) {
             self.warning = Some(AirgapError::NoWalletKey.into());
             return Task::none();
@@ -96,9 +121,8 @@ impl DevicesSettingsState {
         );
         self.processing = true;
         let record = Task::perform(
-            record_airgapped_signer(
-                self.data_dir.clone(),
-                cache.network,
+            record_airgapped_signer::<S>(
+                self.store(daemon, cache.network),
                 signer,
                 self.wallet.clone(),
             ),
@@ -107,7 +131,12 @@ impl DevicesSettingsState {
         Task::batch([record, register])
     }
 
-    fn on_airgap(&mut self, action: AirgapMessage, cache: &Cache) -> Task<Message> {
+    fn on_airgap(
+        &mut self,
+        action: AirgapMessage,
+        daemon: Arc<dyn Daemon + Sync + Send>,
+        cache: &Cache,
+    ) -> Task<Message> {
         let Some(modal) = self.airgap.as_mut() else {
             return Task::none();
         };
@@ -121,16 +150,15 @@ impl DevicesSettingsState {
                 self.airgap = None;
                 match (fingerprint, *answer) {
                     (None, Answer::Xpubs(signer)) => {
-                        Task::batch([task, self.on_scanned_signer(signer, cache)])
+                        Task::batch([task, self.on_scanned_signer(signer, daemon, cache)])
                     }
                     (Some(fingerprint), Answer::Registered(registration)) => {
                         self.processing = true;
                         Task::batch([
                             task,
                             Task::perform(
-                                record_airgapped_registration(
-                                    self.data_dir.clone(),
-                                    cache.network,
+                                record_airgapped_registration::<S>(
+                                    self.store(daemon, cache.network),
                                     fingerprint,
                                     registration,
                                     self.wallet.clone(),
@@ -151,7 +179,7 @@ impl DevicesSettingsState {
     }
 }
 
-impl State for DevicesSettingsState {
+impl<S: SettingsTrait + 'static> State for DevicesSettingsState<S> {
     fn view<'a>(&'a self, cache: &'a Cache) -> Element<'a, view::Message> {
         let content = view::dashboard(
             &Menu::Settings,
@@ -212,7 +240,7 @@ impl State for DevicesSettingsState {
 
     fn update(
         &mut self,
-        _daemon: Arc<dyn Daemon + Sync + Send>,
+        daemon: Arc<dyn Daemon + Sync + Send>,
         cache: &Cache,
         message: Message,
     ) -> Task<Message> {
@@ -224,7 +252,7 @@ impl State for DevicesSettingsState {
                     Ok(get_descriptor_keys(&self.wallet.main_descriptor)),
                     cache,
                 ),
-            Message::View(view::Message::Airgap(action)) => self.on_airgap(action, cache),
+            Message::View(view::Message::Airgap(action)) => self.on_airgap(action, daemon, cache),
             Message::WalletUpdated(res) => {
                 self.processing = false;
                 match res {
@@ -257,9 +285,8 @@ impl State for DevicesSettingsState {
                 self.warning = None;
                 self.processing = true;
                 Task::perform(
-                    remove_airgapped_signer(
-                        self.data_dir.clone(),
-                        cache.network,
+                    remove_airgapped_signer::<S>(
+                        self.store(daemon, cache.network),
                         fingerprint,
                         self.wallet.clone(),
                     ),
@@ -282,8 +309,8 @@ impl State for DevicesSettingsState {
     }
 }
 
-impl From<DevicesSettingsState> for Box<dyn State> {
-    fn from(s: DevicesSettingsState) -> Box<dyn State> {
+impl<S: SettingsTrait + 'static> From<DevicesSettingsState<S>> for Box<dyn State> {
+    fn from(s: DevicesSettingsState<S>) -> Box<dyn State> {
         Box::new(s)
     }
 }
