@@ -1,8 +1,13 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use bip377::ll::response::Capabilities;
+
 use crate::{
-    airgap::{self, device::AirgappedDevice},
+    airgap::{
+        self,
+        device::{AirgappedDevice, Registration},
+    },
     app::{cache::FiatPrice, settings},
     daemon::DaemonBackend,
     dir::LianaDirectory,
@@ -149,6 +154,15 @@ impl Wallet {
                 .cloned()
                 .unwrap_or_default(),
             capabilities: device.capabilities,
+        }
+    }
+
+    pub fn for_any_airgapped_signer(&self) -> airgap::device::RequestBuilder {
+        airgap::device::RequestBuilder {
+            alias: self.descriptor_alias().to_owned(),
+            descriptor: self.main_descriptor.clone(),
+            registration: Registration::default(),
+            capabilities: Capabilities(Capabilities::BIP380_DESCRIPTORS),
         }
     }
 
@@ -367,8 +381,20 @@ pub fn sync_status(
 mod tests {
     use std::str::FromStr;
 
-    use bip377::ll::response::{Capabilities, FirmwareVersion, ReleaseFlag};
-    use liana::{descriptors::LianaDescriptor, miniscript::bitcoin::bip32::Fingerprint};
+    use bip377::{
+        ll::response::{Capabilities, FirmwareVersion, ReleaseFlag},
+        request,
+    };
+    use liana::{
+        descriptors::LianaDescriptor,
+        miniscript::bitcoin::{
+            base64::{prelude::BASE64_STANDARD, Engine},
+            bip32::{ChildNumber, Fingerprint},
+            psbt::Psbt,
+            secp256k1::Secp256k1,
+            Network,
+        },
+    };
 
     use crate::{
         airgap::device::{AirgappedDevice, Registration},
@@ -432,6 +458,49 @@ mod tests {
             .registration
             .is_for_descriptor(&wallet.descriptor_checksum));
         assert_eq!(request.registration.proof, Some(vec![7; 32]));
+    }
+
+    #[test]
+    fn a_device_not_saved_gets_the_descriptor_and_no_proof() {
+        let wallet = wallet();
+        let request = wallet.for_any_airgapped_signer();
+        assert_eq!(request.alias, wallet.descriptor_alias());
+        let descriptor = wallet.main_descriptor.descriptor();
+
+        let psbt = Psbt::deserialize(
+            &BASE64_STANDARD
+                .decode(include_str!("../../test_assets/airgap/unsigned.psbt.base64").trim())
+                .unwrap(),
+        )
+        .unwrap();
+        let request::Body::Sign(sign) = request.sign(&psbt).unwrap() else {
+            panic!("not a sign request");
+        };
+        assert!(matches!(
+            &sign.descriptors[0].descriptor,
+            Some(request::DescriptorBody::Bip380(d)) if d == descriptor
+        ));
+        assert_eq!(sign.descriptors[0].proof, None);
+
+        let address = wallet
+            .main_descriptor
+            .receive_descriptor()
+            .derive(
+                ChildNumber::Normal { index: 3 },
+                &Secp256k1::verification_only(),
+            )
+            .address(Network::Testnet);
+        let request::Body::VerifyAddress(verify) = request
+            .verify_address(&address, ChildNumber::Normal { index: 3 })
+            .unwrap()
+        else {
+            panic!("not a verify address request");
+        };
+        assert!(matches!(
+            &verify.descriptor,
+            Some(request::DescriptorBody::Bip380(d)) if d == descriptor
+        ));
+        assert_eq!(verify.proof, None);
     }
 
     #[test]
