@@ -32,9 +32,10 @@ const SETTING_MSG: Msg = Msg::Home;
 pub fn list_view() -> Element<'static, Msg> {
     let wallet = settings_section(SectionKind::Wallet, Msg::SelectSection(Section::Wallet));
     let general = settings_section(SectionKind::General, Msg::SelectSection(Section::General));
+    let devices = settings_section(SectionKind::Devices, Msg::DevicesSection);
     let about = settings_section(SectionKind::About, Msg::SelectSection(Section::About));
 
-    component::panels::setting::section_list(vec![general, wallet, about])
+    component::panels::setting::section_list(vec![general, wallet, devices, about])
 }
 
 /// Wallet settings section view.
