@@ -373,6 +373,7 @@ impl RegisterDescriptor {
                 crate::t!("airgap-register-title"),
                 request,
                 &self.liana_directory,
+                liana_ui::Variant::Liana,
             )
         }) {
             Ok((modal, task)) => {

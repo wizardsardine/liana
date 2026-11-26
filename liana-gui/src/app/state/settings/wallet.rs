@@ -419,6 +419,7 @@ impl<S: SettingsTrait> RegisterWalletModal<S> {
                     crate::t!("airgap-register-title"),
                     request,
                     &cache.datadir_path,
+                    cache.variant,
                 )
             }) {
             Ok((modal, task)) => {
@@ -439,6 +440,7 @@ impl<S: SettingsTrait> RegisterWalletModal<S> {
             crate::t!("airgap-add-signer-title"),
             get_descriptor_keys(&self.wallet.main_descriptor),
             &cache.datadir_path,
+            cache.variant,
         ) {
             Ok((modal, task)) => {
                 self.warning = None;

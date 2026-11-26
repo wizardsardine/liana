@@ -86,9 +86,15 @@ impl<S: SettingsTrait> DevicesSettingsState<S> {
         request: Result<request::Body<RustBitcoin>, AirgapError>,
         cache: &Cache,
     ) -> Task<Message> {
-        match request
-            .and_then(|request| AirgapModal::new(fingerprint, title, request, &cache.datadir_path))
-        {
+        match request.and_then(|request| {
+            AirgapModal::new(
+                fingerprint,
+                title,
+                request,
+                &cache.datadir_path,
+                cache.variant,
+            )
+        }) {
             Ok((modal, task)) => {
                 self.warning = None;
                 self.airgap = Some(modal);
