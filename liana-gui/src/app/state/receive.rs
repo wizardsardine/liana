@@ -540,6 +540,7 @@ impl VerifyAddressModal {
                     crate::t!("airgap-verify-address-title"),
                     request,
                     &cache.datadir_path,
+                    cache.variant,
                 )
             }) {
             Ok((modal, task)) => {

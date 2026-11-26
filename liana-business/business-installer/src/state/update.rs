@@ -2222,6 +2222,7 @@ impl State {
             t!("device-import-xpub-qr"),
             get_keys(self.network),
             &self.datadir,
+            liana_ui::Variant::LianaBusiness,
         ) {
             Ok((airgap, task)) => {
                 self.modal = Some(airgap);
@@ -2701,6 +2702,7 @@ mod tests {
             "Test".to_owned(),
             get_keys(Network::Regtest),
             &datadir,
+            liana_ui::Variant::LianaBusiness,
         )
         .unwrap();
         state.modal = Some(airgap);
