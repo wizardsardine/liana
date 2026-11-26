@@ -519,6 +519,7 @@ impl SelectKeySource {
                 crate::t!("device-import-xpub-qr"),
                 get_keys(self.network),
                 &self.liana_directory,
+                liana_ui::Variant::Liana,
             ) {
                 Ok((modal, task)) => {
                     self.modal = SelectKeySourceModal::Airgap(modal);

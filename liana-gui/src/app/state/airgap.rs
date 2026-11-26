@@ -9,7 +9,7 @@ use bwk_camera::capture::CameraInfo;
 use bwk_qr::config::QrDensity;
 use iced::{Subscription, Task};
 use liana::miniscript::bitcoin::bip32::Fingerprint;
-use liana_ui::component::qr;
+use liana_ui::{component::qr, Variant};
 
 use crate::{
     airgap::{
@@ -33,6 +33,8 @@ pub enum Message {
     Next,
     Scan,
     Cameras(Result<Vec<CameraInfo>, CameraFailure>),
+    RetryCamera,
+    RetriedCameras(Result<Vec<CameraInfo>, CameraFailure>),
     SelectCamera(String),
     Camera(CameraEvent),
     Back,
@@ -49,12 +51,15 @@ pub enum AirgapOutcome {
 pub enum Phase {
     ShowRequest,
     Scanning,
+    CameraRefused,
     Done,
 }
 
 pub struct AirgapModal {
     pub fingerprint: Option<Fingerprint>,
     pub title: String,
+    /// The app showing the modal, named in the camera permission text.
+    pub variant: Variant,
     pub exchange: Exchange,
     pub animation: AnimatedQr,
     pub phase: Phase,
@@ -75,12 +80,14 @@ impl AirgapModal {
         title: String,
         request: request::Body<RustBitcoin>,
         datadir: &LianaDirectory,
+        variant: Variant,
     ) -> Result<(Self, Task<Message>), Error> {
         let settings_path = GlobalSettings::path(datadir);
         let exchange = Exchange::new(request, request_id());
         let modal = Self {
             fingerprint,
             title,
+            variant,
             animation: AnimatedQr::new(
                 exchange.payload()?,
                 GlobalSettings::load_airgap_display(&settings_path),
@@ -121,6 +128,15 @@ impl AirgapModal {
             Message::SaveSettings => self.save_settings(),
             Message::Scan => self.start_scan(),
             Message::Cameras(cameras) => self.cameras = Some(cameras),
+            Message::RetryCamera => {
+                return Task::perform(request_camera_access(), Message::RetriedCameras)
+            }
+            Message::RetriedCameras(cameras) => {
+                self.cameras = Some(cameras);
+                if self.phase == Phase::CameraRefused {
+                    self.start_scan();
+                }
+            }
             Message::SelectCamera(name) => self.select_camera(name),
             Message::Camera(event) => self.on_camera_event(event),
             Message::Back => self.back_to_request(),
@@ -183,8 +199,12 @@ impl AirgapModal {
 
     fn give_up_on_camera_event(&mut self, failure: CameraFailure) {
         self.stop_camera();
-        self.error = Some(Error::Camera(failure));
-        self.phase = Phase::ShowRequest;
+        if failure == CameraFailure::PermissionDenied {
+            self.phase = Phase::CameraRefused;
+        } else {
+            self.error = Some(Error::Camera(failure));
+            self.phase = Phase::ShowRequest;
+        }
     }
 
     pub fn camera(&self) -> Result<&CameraInfo, CameraFailure> {
@@ -228,5 +248,68 @@ fn request_id() -> RequestId {
         if id != RequestId::UNREADABLE_REQUEST {
             return id;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use liana::miniscript::bitcoin::Network;
+    use liana_ui::Variant;
+
+    use crate::{
+        airgap::{camera::CameraFailure, device::get_keys, error::Error},
+        app::state::airgap::{AirgapModal, Message, Phase},
+        dir::LianaDirectory,
+    };
+
+    fn scanned_with(failure: CameraFailure) -> AirgapModal {
+        let datadir = LianaDirectory::new(PathBuf::new());
+        let (mut modal, _) = AirgapModal::new(
+            None,
+            String::new(),
+            get_keys(Network::Bitcoin),
+            &datadir,
+            Variant::Liana,
+        )
+        .unwrap();
+        let _ = modal.update(Message::Cameras(Err(failure)));
+        let _ = modal.update(Message::Scan);
+        modal
+    }
+
+    #[test]
+    fn a_refused_camera_shows_the_permission_modal() {
+        let modal = scanned_with(CameraFailure::PermissionDenied);
+        assert_eq!(modal.phase, Phase::CameraRefused);
+        assert!(modal.error.is_none());
+    }
+
+    #[test]
+    fn another_camera_failure_keeps_the_warning() {
+        let modal = scanned_with(CameraFailure::Busy);
+        assert_eq!(modal.phase, Phase::ShowRequest);
+        assert!(matches!(
+            modal.error,
+            Some(Error::Camera(CameraFailure::Busy))
+        ));
+    }
+
+    #[test]
+    fn going_back_from_the_permission_modal_shows_the_request() {
+        let mut modal = scanned_with(CameraFailure::PermissionDenied);
+        let _ = modal.update(Message::Back);
+        assert_eq!(modal.phase, Phase::ShowRequest);
+    }
+
+    #[test]
+    fn cameras_listed_after_going_back_do_not_start_the_scan() {
+        let mut modal = scanned_with(CameraFailure::PermissionDenied);
+        let _ = modal.update(Message::RetryCamera);
+        let _ = modal.update(Message::Back);
+        let _ = modal.update(Message::RetriedCameras(Ok(Vec::new())));
+        assert_eq!(modal.phase, Phase::ShowRequest);
+        assert!(modal.error.is_none());
     }
 }
