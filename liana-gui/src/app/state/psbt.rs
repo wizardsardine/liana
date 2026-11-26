@@ -199,6 +199,7 @@ impl PsbtState {
                     cache.network,
                     self.saved,
                     self.tx.recovery_timelock(),
+                    cache.variant,
                 );
                 let cmd = modal.load(daemon);
                 self.modal = Some(PsbtModal::Sign(modal));
@@ -473,6 +474,7 @@ pub struct SignModal {
     display_modal: bool,
     recovery_timelock: Option<u16>,
     datadir_path: LianaDirectory,
+    variant: liana_ui::Variant,
     modal: Option<AirgapModal>,
     options_open: bool,
 }
@@ -485,6 +487,7 @@ impl SignModal {
         network: Network,
         is_saved: bool,
         recovery_timelock: Option<u16>,
+        variant: liana_ui::Variant,
     ) -> Self {
         Self {
             signing: HashSet::new(),
@@ -496,6 +499,7 @@ impl SignModal {
             display_modal: true,
             recovery_timelock,
             datadir_path,
+            variant,
             modal: None,
             options_open: false,
         }
@@ -524,6 +528,7 @@ impl SignModal {
                     crate::t!("airgap-sign-title"),
                     request,
                     &self.datadir_path,
+                    self.variant,
                 )
             }) {
             Ok((modal, task)) => {
@@ -548,6 +553,7 @@ impl SignModal {
                     crate::t!("airgap-sign-title"),
                     request,
                     &self.datadir_path,
+                    self.variant,
                 )
             }) {
             Ok((modal, task)) => {
@@ -1024,6 +1030,7 @@ mod tests {
             Network::Testnet,
             true,
             None,
+            liana_ui::Variant::Liana,
         );
         let _ = modal.signed_by_airgapped_signer(
             Some(picked),
