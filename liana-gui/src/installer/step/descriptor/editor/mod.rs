@@ -28,8 +28,8 @@ use liana_ui::{
 
 use crate::installer::KeySourceKind;
 use crate::{
-    airgap::device::AirgappedDevice,
     app::settings::KeySetting,
+    device::Device,
     dir::LianaDirectory,
     hw::HardwareWallets,
     installer::{
@@ -815,7 +815,7 @@ fn record_installer_key(ctx: &mut Context, key: &Key, xpub: &DescriptorXKey<Xpub
     if let Some(signer) = key.source.airgapped_signer() {
         ctx.airgapped_signers.insert(
             master_fingerprint,
-            AirgappedDevice {
+            Device {
                 alias: Some(key.name.clone()),
                 ..signer.clone()
             },

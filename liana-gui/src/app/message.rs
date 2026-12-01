@@ -15,7 +15,7 @@ use crate::{
         cache::{DaemonCache, FiatPrice},
         error::Error,
         view,
-        wallet::Wallet,
+        wallet::{Wallet, WalletChange},
     },
     daemon::{model::*, FeerateEstimate},
     export::ImportExportMessage,
@@ -55,7 +55,11 @@ pub enum Message {
     RbfPsbt(Result<Txid, Error>),
     Recovery(Result<SpendTx, Error>),
     Signed(Fingerprint, Result<Psbt, Error>),
+    /// The change a wallet task saved, for the app to apply to its wallet.
+    WalletChanged(Result<WalletChange, Error>),
     WalletUpdated(Result<Arc<Wallet>, Error>),
+    /// The wallet with the devices just recorded, for the panels to keep it.
+    DevicesRecorded(Arc<Wallet>),
     Updated(Result<(), Error>),
     Saved(Result<(), Error>),
     Verified(Fingerprint, Result<(), Error>),

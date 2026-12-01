@@ -47,8 +47,8 @@ use liana_ui::{
 
 use crate::node::electrum::validate_domain_checkbox;
 use crate::{
-    airgap::device::AirgappedDevice,
     app::settings,
+    device::Device,
     help,
     hw::HardwareWallet,
     installer::{
@@ -582,7 +582,7 @@ pub fn register_descriptor<'a>(
     email: Option<&'a str>,
     descriptor: &'a LianaDescriptor,
     hws: &'a [HardwareWallet],
-    airgapped_signers: &'a [AirgappedDevice],
+    airgapped_signers: &'a [Device],
     registered: &HashSet<bitcoin::bip32::Fingerprint>,
     error: Option<&Error>,
     processing: bool,
@@ -618,7 +618,7 @@ pub fn register_descriptor<'a>(
         };
         Container::new(modal::airgapped_signer_entry(
             Some(format!("#{fingerprint}")),
-            Some(&signer.model),
+            Some(signer.label()),
             signer.alias.as_ref(),
             status,
             Some(Message::SelectAirgappedSigner(fingerprint)),

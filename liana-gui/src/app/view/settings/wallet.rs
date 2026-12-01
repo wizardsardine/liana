@@ -319,17 +319,23 @@ pub fn register_wallet_modal<'a>(
                 ))
             });
 
-    let airgapped_signers = &wallet.airgapped_signers;
-    let signers = airgapped_signers.iter().fold(signers, |col, signer| {
+    let airgapped_signers = wallet
+        .devices
+        .iter()
+        .filter_map(|signer| signer.airgapped().map(|airgapped| (signer, airgapped)));
+    let signers = airgapped_signers.fold(signers, |col, (signer, airgapped)| {
         let fingerprint = signer.fingerprint;
-        let status = if signer.registration(&wallet.descriptor_checksum).is_some() {
+        let status = if airgapped
+            .registration(&wallet.descriptor_checksum)
+            .is_some()
+        {
             DeviceStatus::Registered
         } else {
             DeviceStatus::None
         };
         let entry = modal::airgapped_signer_entry(
             Some(format!("#{fingerprint}")),
-            Some(&signer.model),
+            Some(signer.label()),
             wallet
                 .keys_aliases
                 .get(&fingerprint)

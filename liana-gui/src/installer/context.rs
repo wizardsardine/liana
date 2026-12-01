@@ -5,9 +5,9 @@ use std::{
 };
 
 use crate::{
-    airgap::device::AirgappedDevice,
     app::settings::{KeySetting, ProviderKey},
     backup::bip139::Bip139Backup,
+    device::Device,
     dir::LianaDirectory,
     node::bitcoind::{Bitcoind, InternalBitcoindConfig},
     services::connect::client::backend::{BackendClient, BackendWalletClient},
@@ -76,7 +76,7 @@ pub struct Context {
     pub keys: HashMap<bitcoin::bip32::Fingerprint, KeySetting>,
     pub provider_keys: HashMap<bitcoin::bip32::Fingerprint, ProviderKey>,
     pub hws: Vec<(DeviceKind, bitcoin::bip32::Fingerprint, Option<[u8; 32]>)>,
-    pub airgapped_signers: HashMap<bitcoin::bip32::Fingerprint, AirgappedDevice>,
+    pub airgapped_signers: HashMap<bitcoin::bip32::Fingerprint, Device>,
     pub liana_directory: LianaDirectory,
     pub network: bitcoin::Network,
     pub hw_is_used: bool,
@@ -128,7 +128,7 @@ impl Context {
         }
     }
 
-    pub fn airgapped_devices(&self) -> Vec<AirgappedDevice> {
+    pub fn airgapped_devices(&self) -> Vec<Device> {
         self.airgapped_signers.values().cloned().collect()
     }
 }

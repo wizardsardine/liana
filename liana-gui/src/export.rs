@@ -41,7 +41,6 @@ use tokio::{
 use iced::futures::{SinkExt, Stream};
 
 use crate::{
-    airgap::device::save_device,
     app::{
         cache::Cache,
         settings::{self, update_settings_file, LianaSettings, SettingsError, WalletSettings},
@@ -57,6 +56,7 @@ use crate::{
         model::{HistoryCursor, HistoryTransaction, Labelled},
         Daemon, DaemonBackend, DaemonError,
     },
+    device::save_device,
     dir::{LianaDirectory, NetworkDirectory},
     node::bitcoind::Bitcoind,
     services::connect::client::backend::DEFAULT_LIMIT,
@@ -1166,7 +1166,7 @@ pub async fn import_backup(
     if !devices.is_empty() || !airgapped_signers.is_empty() {
         update_settings_file(network_dir, |mut settings: LianaSettings| {
             for device in airgapped_signers {
-                save_device(&mut settings.airgapped_signers, device);
+                save_device(&mut settings.devices, device);
             }
             if let Some(wallet) = settings
                 .wallets

@@ -24,18 +24,20 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use crate::{
-    airgap::{self, device::save_device},
+    airgap,
     app::{
         config as gui_config,
         settings::{
             self, update_settings_file, AuthConfig, LianaSettings, SettingsError, WalletId,
             WalletSettings,
         },
+        state::settings::wallet::{record_devices, DeviceStore},
         wallet::wallet_name,
     },
     backup::bip139::Bip139Backup,
     daemon::{Daemon, DaemonError},
     delete,
+    device::{save_device, save_seen_device, Device},
     dir::LianaDirectory,
     hw::{HardwareWalletConfig, HardwareWalletMessage, HardwareWallets},
     node::bitcoind::Bitcoind,
@@ -253,13 +255,44 @@ impl LianaInstaller {
         Task::none()
     }
 
+    /// Records the devices seen in the settings file of the network, if there is one already.
+    fn record_devices(&self, seen: Vec<Device>) -> Task<Message> {
+        if seen.is_empty() {
+            return Task::none();
+        }
+        let mut devices =
+            match LianaSettings::from_file(&self.datadir.network_directory(self.network)) {
+                Ok(settings) => settings.devices,
+                Err(SettingsError::NotFound) => return Task::none(),
+                Err(e) => {
+                    warn!("Failed to read the settings to record the signing devices: {e}");
+                    return Task::none();
+                }
+            };
+        let mut changed = false;
+        for device in &seen {
+            changed |= save_seen_device(&mut devices, device.clone());
+        }
+        if !changed {
+            return Task::none();
+        }
+        let store = DeviceStore::SettingsFile(self.datadir.clone(), self.network);
+        Task::future(async move {
+            if let Err(e) = record_devices::<LianaSettings>(store, seen).await {
+                warn!("Failed to record the signing devices: {e}");
+            }
+        })
+        .discard()
+    }
+
     fn update_internal(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::HardwareWallets(msg) => {
                 let update = matches!(&msg, &HardwareWalletMessage::List(_));
+                let record = self.record_devices(msg.seen_devices());
                 match self.hws.update(msg) {
                     Ok(cmd) => {
-                        let task_1 = cmd.map(Message::HardwareWallets);
+                        let task_1 = Task::batch([record, cmd.map(Message::HardwareWallets)]);
                         let mut task_2 = Task::none();
                         if update {
                             task_2 = self
@@ -716,7 +749,7 @@ pub async fn install_local_wallet(
     update_settings_file(&network_datadir, |mut settings: LianaSettings| {
         settings.wallets.push(wallet_settings.clone());
         for device in airgapped_signers {
-            save_device(&mut settings.airgapped_signers, device);
+            save_seen_device(&mut settings.devices, device);
         }
         settings
     })
@@ -864,7 +897,7 @@ pub async fn create_remote_wallet(
     update_settings_file(&network_datadir, |mut settings: LianaSettings| {
         settings.wallets.push(wallet_settings.clone());
         for device in ctx.airgapped_devices() {
-            save_device(&mut settings.airgapped_signers, device);
+            save_seen_device(&mut settings.devices, device);
         }
         settings
     })
@@ -950,7 +983,7 @@ pub async fn import_remote_wallet(
     update_settings_file(&network_datadir, |mut settings: LianaSettings| {
         settings.wallets.push(wallet_settings.clone());
         for device in ctx.airgapped_devices() {
-            save_device(&mut settings.airgapped_signers, device);
+            save_seen_device(&mut settings.devices, device);
         }
         settings
     })
@@ -1126,5 +1159,56 @@ impl std::fmt::Display for Error {
             Self::Airgap(e) => write!(f, "Signing device: {e}"),
             Self::Backup(e) => write!(f, "Backup: {e:?}"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::str::FromStr;
+
+    use async_hwi::DeviceKind;
+    use iced::futures::StreamExt;
+    use iced_runtime::task::into_stream;
+    use liana::{
+        miniscript::bitcoin::{bip32::Fingerprint, Network},
+        temp_dir::TempDir,
+    };
+
+    use crate::{
+        app::settings::{LianaSettings, SETTINGS_FILE_NAME},
+        device::Device,
+        dir::LianaDirectory,
+        installer::{Installer, LianaInstaller, UserFlow},
+    };
+
+    #[tokio::test]
+    async fn the_installer_records_the_seen_devices_in_an_existing_settings_file() {
+        let tmp_dir = TempDir::new();
+        let data_dir = LianaDirectory::new(tmp_dir.path().to_path_buf());
+        let network_dir = data_dir.network_directory(Network::Signet);
+        network_dir.init().unwrap();
+        let (installer, _) =
+            LianaInstaller::new(data_dir, Network::Signet, None, UserFlow::ShareXpubs);
+        let ledger = Device::from_usb(
+            DeviceKind::Ledger,
+            Fingerprint::from_str("daba2d5f").unwrap(),
+            None,
+        );
+        let settings_file = network_dir.path().join(SETTINGS_FILE_NAME);
+
+        assert!(into_stream(installer.record_devices(vec![ledger.clone()])).is_none());
+        assert!(!settings_file.exists());
+
+        std::fs::write(
+            &settings_file,
+            serde_json::to_vec(&LianaSettings::default()).unwrap(),
+        )
+        .unwrap();
+        let mut stream = into_stream(installer.record_devices(vec![ledger.clone()])).unwrap();
+        while stream.next().await.is_some() {}
+        let settings = LianaSettings::from_file(&network_dir).unwrap();
+        assert_eq!(settings.devices, vec![ledger.clone()]);
+
+        assert!(into_stream(installer.record_devices(vec![ledger])).is_none());
     }
 }

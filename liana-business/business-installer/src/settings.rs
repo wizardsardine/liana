@@ -1,6 +1,6 @@
 use liana_gui::{
-    airgap::device::{save_device, AirgappedDevice},
     daemon::DaemonError,
+    device::{save_seen_device, Device},
     dir::NetworkDirectory,
     services::connect::client::{
         auth::AuthClient,
@@ -12,7 +12,7 @@ use liana_gui::{
 use miniscript::bitcoin::Network;
 use serde_json::Value;
 
-const AIRGAPPED_SIGNERS: &str = "airgapped_signers";
+const DEVICES: &str = "devices";
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreDeviceError {
@@ -34,7 +34,7 @@ pub async fn store_device(
     network: Network,
     network_dir: NetworkDirectory,
     email: String,
-    device: AirgappedDevice,
+    device: Device,
 ) -> Result<(), StoreDeviceError> {
     let backend_type = BackendType::LianaBusiness(crate::VERSION);
     let config = get_service_config(network, backend_type).await?;
@@ -68,16 +68,16 @@ pub async fn store_device(
         .map_err(StoreDeviceError::Backend)
 }
 
-fn add_device(mut settings: Value, device: AirgappedDevice) -> Result<Value, StoreDeviceError> {
+fn add_device(mut settings: Value, device: Device) -> Result<Value, StoreDeviceError> {
     let fields = settings
         .as_object_mut()
         .ok_or(StoreDeviceError::NotAnObject)?;
-    let mut devices: Vec<AirgappedDevice> = match fields.remove(AIRGAPPED_SIGNERS) {
+    let mut devices: Vec<Device> = match fields.remove(DEVICES) {
         Some(devices) => serde_json::from_value(devices)?,
         None => Vec::new(),
     };
-    save_device(&mut devices, device);
-    fields.insert(AIRGAPPED_SIGNERS.to_owned(), serde_json::to_value(devices)?);
+    save_seen_device(&mut devices, device);
+    fields.insert(DEVICES.to_owned(), serde_json::to_value(devices)?);
     Ok(settings)
 }
 
@@ -85,30 +85,30 @@ fn add_device(mut settings: Value, device: AirgappedDevice) -> Result<Value, Sto
 mod tests {
     use std::str::FromStr;
 
-    use liana_gui::airgap::device::{AirgappedDevice, Registration};
+    use liana_gui::{airgap::device::Registration, device::Device};
     use miniscript::bitcoin::bip32::Fingerprint;
     use serde_json::json;
 
     use crate::settings::{add_device, StoreDeviceError};
 
-    fn device(vendor: &str, registration: Registration) -> AirgappedDevice {
-        let mut device: AirgappedDevice = serde_json::from_value(json!({
+    fn device(vendor: &str, registration: Registration) -> Device {
+        let mut device: Device = serde_json::from_value(json!({
             "fingerprint": "9f141cf0",
+            "type": "airgapped",
             "vendor": vendor,
             "model": "test signer",
-            "version": { "major": 1, "minor": 2, "patch": 3, "flag": "stable" },
+            "version": "1.2.3",
             "capabilities": 3,
         }))
         .unwrap();
-        device.record(registration);
+        device.airgapped_mut().unwrap().record(registration);
         device
     }
 
     #[test]
     fn a_device_goes_in_an_empty_blob() {
         let settings = add_device(json!({}), device("Vendor", Registration::default())).unwrap();
-        let devices: Vec<AirgappedDevice> =
-            serde_json::from_value(settings["airgapped_signers"].clone()).unwrap();
+        let devices: Vec<Device> = serde_json::from_value(settings["devices"].clone()).unwrap();
         assert_eq!(devices.len(), 1);
         assert_eq!(
             devices[0].fingerprint,
@@ -117,7 +117,7 @@ mod tests {
     }
 
     #[test]
-    fn the_rest_of_the_blob_and_a_known_device_are_kept() {
+    fn the_rest_of_the_blob_and_a_known_device_are_kept_and_refreshed() {
         let known = device(
             "Vendor",
             Registration {
@@ -126,12 +126,21 @@ mod tests {
                 proof: None,
             },
         );
-        let blob = json!({ "wallets": [{ "name": "kept" }], "airgapped_signers": [known] });
-        let settings = add_device(blob, device("Other", Registration::default())).unwrap();
+        let blob = json!({ "wallets": [{ "name": "kept" }], "devices": [known] });
+        let seen = Device {
+            version: "1.3.0".to_owned(),
+            ..device("Vendor", Registration::default())
+        };
+        let settings = add_device(blob, seen).unwrap();
         assert_eq!(settings["wallets"][0]["name"], "kept");
-        let devices: Vec<AirgappedDevice> =
-            serde_json::from_value(settings["airgapped_signers"].clone()).unwrap();
-        assert_eq!(devices, vec![known]);
+        let devices: Vec<Device> = serde_json::from_value(settings["devices"].clone()).unwrap();
+        assert_eq!(
+            devices,
+            vec![Device {
+                version: "1.3.0".to_owned(),
+                ..known
+            }]
+        );
     }
 
     #[test]
