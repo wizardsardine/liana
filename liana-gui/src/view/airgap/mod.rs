@@ -13,7 +13,7 @@ use liana_ui::{
     component::{
         address, button,
         modal::{modal_view, ModalWidth},
-        notification, pick_list, qr,
+        notification, pick_list, qr, scrollable,
         text::new::{b5_medium, caption},
     },
     icon,
@@ -37,6 +37,15 @@ pub fn modal<M: Clone + 'static>(
     modal: &AirgapModal,
     to_message: impl Fn(Message) -> M + Clone + 'static,
 ) -> Element<'_, M> {
+    modal_with_setting(modal, to_message, None)
+}
+
+/// The modal with an extra setting on top of the QR settings of the request.
+pub fn modal_with_setting<'a, M: Clone + 'static>(
+    modal: &'a AirgapModal,
+    to_message: impl Fn(Message) -> M + Clone + 'static,
+    extra_setting: Option<Element<'a, M>>,
+) -> Element<'a, M> {
     if modal.enlarged && modal.phase == Phase::ShowRequest {
         return mouse_area(animation::animation(
             &modal.animation,
@@ -91,7 +100,7 @@ pub fn modal<M: Clone + 'static>(
         .width(Length::Fill)
     });
     let body = match modal.phase {
-        Phase::ShowRequest => request_view(modal, to_message.clone()),
+        Phase::ShowRequest => request_view(modal, to_message.clone(), extra_setting),
         Phase::Scanning => scanning_view(modal, to_message.clone()),
         Phase::CameraRefused | Phase::Done => Space::fill_width().into(),
     };
@@ -103,14 +112,15 @@ pub fn modal<M: Clone + 'static>(
         None,
         Some(to_message(Message::Cancel)),
         MODAL_WIDTH,
-        content,
+        scrollable::vertical(content),
     )
 }
 
-fn request_view<M: Clone + 'static>(
-    modal: &AirgapModal,
+fn request_view<'a, M: Clone + 'static>(
+    modal: &'a AirgapModal,
     to_message: impl Fn(Message) -> M + Clone + 'static,
-) -> Element<'_, M> {
+    extra_setting: Option<Element<'a, M>>,
+) -> Element<'a, M> {
     let request = animation::animation(
         &modal.animation,
         false,
@@ -169,10 +179,13 @@ fn request_view<M: Clone + 'static>(
         },
         to_message(Message::SaveSettings),
     );
-    let settings_toggle = settings_toggle(modal, to_message.clone());
-    let settings = modal
-        .settings_expanded
-        .then(|| column![density, frame_rate, brightness].spacing(VSpacing::M));
+    let settings_toggle =
+        settings_toggle(modal.settings_expanded, to_message(Message::ToggleSettings));
+    let settings = modal.settings_expanded.then(|| {
+        column![extra_setting, density, frame_rate, brightness]
+            .spacing(VSpacing::M)
+            .align_x(Alignment::Center)
+    });
 
     column![
         b5_medium(t!("airgap-show-request")),
@@ -213,7 +226,8 @@ fn scanning_view<M: Clone + 'static>(
             .spacing(VSpacing::SM)
             .align_x(Alignment::Center)
     });
-    let settings_toggle = settings_toggle(modal, to_message.clone());
+    let settings_toggle =
+        settings_toggle(modal.settings_expanded, to_message(Message::ToggleSettings));
     let settings = modal.settings_expanded.then_some(cameras).flatten();
     column![
         b5_medium(t!("airgap-point-camera")),
@@ -228,11 +242,9 @@ fn scanning_view<M: Clone + 'static>(
     .into()
 }
 
-fn settings_toggle<M: Clone + 'static>(
-    modal: &AirgapModal,
-    to_message: impl Fn(Message) -> M,
-) -> Element<'static, M> {
-    let chevron = if modal.settings_expanded {
+/// The button opening or closing the QR settings.
+pub fn settings_toggle<M: Clone + 'static>(expanded: bool, on_press: M) -> Element<'static, M> {
+    let chevron = if expanded {
         icon::collapsed_icon()
     } else {
         icon::collapse_icon()
@@ -246,7 +258,7 @@ fn settings_toggle<M: Clone + 'static>(
         ]
         .spacing(HSpacing::S)
         .align_y(Alignment::Center),
-        to_message(Message::ToggleSettings),
+        on_press,
     )
     .into()
 }
