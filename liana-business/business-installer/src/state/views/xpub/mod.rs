@@ -1,7 +1,4 @@
-use liana_gui::{
-    airgap::device::{AirgappedDevice, Signer},
-    utils::derivation_path,
-};
+use liana_gui::{airgap::device::Signer, device::Device, utils::derivation_path};
 use liana_i18n::t;
 use miniscript::{
     bitcoin::{
@@ -31,7 +28,7 @@ pub enum XpubInputSource {
         version: Option<String>,
     },
     /// Scanned from a QR signing device
-    Airgapped(AirgappedDevice),
+    Airgapped(Device),
     /// Loaded from a file
     File { name: String },
     /// Pasted manually
@@ -178,7 +175,7 @@ impl XpubEntryModalState {
         });
         self.selected_account = account;
         self.xpub_input = key.to_string();
-        self.input_source = Some(XpubInputSource::Airgapped(AirgappedDevice::new(
+        self.input_source = Some(XpubInputSource::Airgapped(Device::from_signer(
             signer, None,
         )));
     }

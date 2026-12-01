@@ -4,12 +4,10 @@ use std::sync::Arc;
 use bip377::ll::response::Capabilities;
 
 use crate::{
-    airgap::{
-        self,
-        device::{AirgappedDevice, Registration},
-    },
+    airgap::{self, device::Registration},
     app::{cache::FiatPrice, settings},
     daemon::DaemonBackend,
+    device::{save_seen_device, Airgapped, Device},
     dir::LianaDirectory,
     hw::HardwareWalletConfig,
     node::NodeType,
@@ -51,7 +49,7 @@ pub struct Wallet {
     pub keys_aliases: HashMap<Fingerprint, String>,
     pub provider_keys: HashSet<Fingerprint>,
     pub hardware_wallets: Vec<HardwareWalletConfig>,
-    pub airgapped_signers: Vec<AirgappedDevice>,
+    pub devices: Vec<Device>,
     pub signer: Option<Arc<Signer>>,
     pub fiat_price_setting: Option<fiat::PriceSetting>,
     pub encrypted_backup_privacy_mode: bool,
@@ -69,7 +67,7 @@ impl Wallet {
             keys_aliases: HashMap::new(),
             provider_keys: HashSet::new(),
             hardware_wallets: Vec::new(),
-            airgapped_signers: Vec::new(),
+            devices: Vec::new(),
             signer: None,
             fiat_price_setting: None,
             encrypted_backup_privacy_mode: false,
@@ -112,9 +110,9 @@ impl Wallet {
         self
     }
 
-    pub fn with_airgapped_signers(mut self, devices: &[AirgappedDevice]) -> Self {
+    pub fn with_devices(mut self, devices: &[Device]) -> Self {
         let keys = self.descriptor_keys();
-        self.airgapped_signers = devices
+        self.devices = devices
             .iter()
             .filter(|device| keys.contains(&device.fingerprint))
             .cloned()
@@ -145,15 +143,15 @@ impl Wallet {
         self
     }
 
-    pub fn for_airgapped_signer(&self, device: &AirgappedDevice) -> airgap::device::RequestBuilder {
+    pub fn for_airgapped_signer(&self, airgapped: &Airgapped) -> airgap::device::RequestBuilder {
         airgap::device::RequestBuilder {
             alias: self.descriptor_alias().to_owned(),
             descriptor: self.main_descriptor.clone(),
-            registration: device
+            registration: airgapped
                 .registration(&self.descriptor_checksum)
                 .cloned()
                 .unwrap_or_default(),
-            capabilities: device.capabilities,
+            capabilities: airgapped.capabilities,
         }
     }
 
@@ -170,10 +168,24 @@ impl Wallet {
         &self.name
     }
 
-    pub fn airgapped_signer(&self, fingerprint: Fingerprint) -> Option<&AirgappedDevice> {
-        self.airgapped_signers
+    /// Records the devices just seen that hold a key of the wallet, returns whether it changed.
+    pub fn record_seen_devices(&mut self, seen: &[Device]) -> bool {
+        let keys = self.descriptor_keys();
+        let mut changed = false;
+        for device in seen
+            .iter()
+            .filter(|device| keys.contains(&device.fingerprint))
+        {
+            changed |= save_seen_device(&mut self.devices, device.clone());
+        }
+        changed
+    }
+
+    pub fn airgapped_signer(&self, fingerprint: Fingerprint) -> Option<&Airgapped> {
+        self.devices
             .iter()
             .find(|device| device.fingerprint == fingerprint)
+            .and_then(|device| device.airgapped())
     }
 
     pub fn descriptor_keys(&self) -> HashSet<Fingerprint> {
@@ -271,6 +283,48 @@ impl Wallet {
         map
     }
 
+    pub fn apply(&mut self, change: WalletChange) {
+        match change {
+            WalletChange::Aliases { wallet, keys } => {
+                if wallet.is_some() {
+                    self.alias = wallet;
+                }
+                self.keys_aliases = keys;
+            }
+            WalletChange::PrivacyMode(privacy_mode) => {
+                self.encrypted_backup_privacy_mode = privacy_mode
+            }
+            WalletChange::FiatPriceSetting(setting) => self.fiat_price_setting = Some(setting),
+            WalletChange::HardwareWalletRegistered(Some(hw_cfg)) => {
+                match self
+                    .hardware_wallets
+                    .iter_mut()
+                    .find(|cfg| cfg.kind == hw_cfg.kind && cfg.fingerprint == hw_cfg.fingerprint)
+                {
+                    Some(cfg) => *cfg = hw_cfg,
+                    None => self.hardware_wallets.push(hw_cfg),
+                }
+            }
+            WalletChange::HardwareWalletRegistered(None) => {}
+            WalletChange::DeviceSaved(device) => {
+                save_seen_device(&mut self.devices, device);
+            }
+            WalletChange::DeviceRemoved(fingerprint) => self
+                .devices
+                .retain(|device| device.fingerprint != fingerprint),
+            WalletChange::DeviceRegistered(fingerprint, registration) => {
+                if let Some(airgapped) = self
+                    .devices
+                    .iter_mut()
+                    .find(|device| device.fingerprint == fingerprint)
+                    .and_then(|device| device.airgapped_mut())
+                {
+                    airgapped.record(registration);
+                }
+            }
+        }
+    }
+
     /// Whether the wallet's fiat price setting is enabled and matches
     /// the given fiat price's source and currency.
     pub fn fiat_price_is_relevant(&self, fiat_price: &FiatPrice) -> bool {
@@ -280,6 +334,23 @@ impl Wallet {
                 && sett.currency == fiat_price.currency()
         })
     }
+}
+
+/// A change a wallet task saved, applied to the current wallet once the task returns.
+#[derive(Debug, Clone)]
+pub enum WalletChange {
+    /// The keys aliases, and the wallet alias when it changed.
+    Aliases {
+        wallet: Option<String>,
+        keys: HashMap<Fingerprint, String>,
+    },
+    PrivacyMode(bool),
+    FiatPriceSetting(fiat::PriceSetting),
+    /// A USB device registered the wallet, with its config when it returned a token.
+    HardwareWalletRegistered(Option<HardwareWalletConfig>),
+    DeviceSaved(Device),
+    DeviceRemoved(Fingerprint),
+    DeviceRegistered(Fingerprint, Registration),
 }
 
 #[allow(clippy::large_enum_variant)]
@@ -381,10 +452,8 @@ pub fn sync_status(
 mod tests {
     use std::str::FromStr;
 
-    use bip377::{
-        ll::response::{Capabilities, FirmwareVersion, ReleaseFlag},
-        request,
-    };
+    use async_hwi::DeviceKind;
+    use bip377::{ll::response::Capabilities, request};
     use liana::{
         descriptors::LianaDescriptor,
         miniscript::bitcoin::{
@@ -397,8 +466,9 @@ mod tests {
     };
 
     use crate::{
-        airgap::device::{AirgappedDevice, Registration},
+        airgap::device::Registration,
         app::wallet::Wallet,
+        device::{Airgapped, Device, DeviceType},
     };
 
     const DESCRIPTOR: &str = include_str!("../../test_assets/airgap/multisig-testnet.descriptor");
@@ -407,21 +477,22 @@ mod tests {
         Wallet::new(LianaDescriptor::from_str(DESCRIPTOR.trim()).unwrap())
     }
 
-    fn signer() -> AirgappedDevice {
-        AirgappedDevice {
+    fn signer() -> Device {
+        Device {
             fingerprint: Fingerprint::from_str("9f141cf0").unwrap(),
             alias: Some("Cold signer".to_owned()),
             vendor: "Test".to_owned(),
             model: "test signer".to_owned(),
-            version: FirmwareVersion {
-                major: 1,
-                minor: 0,
-                patch: 0,
-                flag: ReleaseFlag::Stable,
-            },
-            capabilities: Capabilities(1),
-            registrations: Vec::new(),
+            version: "1.0.0".to_owned(),
+            device_type: DeviceType::Airgapped(Airgapped {
+                capabilities: Capabilities(1),
+                registrations: Vec::new(),
+            }),
         }
+    }
+
+    fn airgapped(device: &Device) -> &Airgapped {
+        device.airgapped().unwrap()
     }
 
     #[test]
@@ -429,7 +500,7 @@ mod tests {
         let wallet = wallet();
         assert_eq!(wallet.descriptor_alias(), "Liana-u768v50p");
         assert_eq!(
-            wallet.for_airgapped_signer(&signer()).alias,
+            wallet.for_airgapped_signer(airgapped(&signer())).alias,
             wallet.descriptor_alias()
         );
     }
@@ -438,12 +509,13 @@ mod tests {
     fn a_wallet_keeps_its_own_devices_with_its_registration() {
         let wallet = wallet();
         let mut ours = signer();
-        ours.record(Registration {
+        let qr = ours.airgapped_mut().unwrap();
+        qr.record(Registration {
             descriptor_checksum: Some("another".to_owned()),
             stored: Some(true),
             proof: None,
         });
-        ours.record(Registration {
+        qr.record(Registration {
             descriptor_checksum: Some(wallet.descriptor_checksum.clone()),
             stored: Some(false),
             proof: Some(vec![7; 32]),
@@ -451,13 +523,33 @@ mod tests {
         let mut other = signer();
         other.fingerprint = Fingerprint::from_str("00000001").unwrap();
 
-        let wallet = wallet.with_airgapped_signers(&[ours, other]);
-        assert_eq!(wallet.airgapped_signers.len(), 1);
-        let request = wallet.for_airgapped_signer(&wallet.airgapped_signers[0]);
+        let wallet = wallet.with_devices(&[ours, other]);
+        assert_eq!(wallet.devices.len(), 1);
+        let request = wallet.for_airgapped_signer(airgapped(&wallet.devices[0]));
         assert!(request
             .registration
             .is_for_descriptor(&wallet.descriptor_checksum));
         assert_eq!(request.registration.proof, Some(vec![7; 32]));
+    }
+
+    #[test]
+    fn a_wallet_records_the_seen_devices_holding_its_keys() {
+        let mut wallet = wallet().with_devices(&[signer()]);
+        let ledger = Device::from_usb(
+            DeviceKind::Ledger,
+            Fingerprint::from_str("daba2d5f").unwrap(),
+            None,
+        );
+        let stranger = Device::from_usb(
+            DeviceKind::Ledger,
+            Fingerprint::from_str("00000001").unwrap(),
+            None,
+        );
+
+        assert!(wallet.record_seen_devices(&[ledger.clone(), stranger.clone()]));
+        assert_eq!(wallet.devices, vec![signer(), ledger.clone()]);
+        assert!(!wallet.record_seen_devices(&[ledger, stranger]));
+        assert_eq!(wallet.devices.len(), 2);
     }
 
     #[test]
@@ -508,7 +600,7 @@ mod tests {
         let wallet = wallet().with_name("Named by the backend".to_owned());
         assert_eq!(wallet.descriptor_alias(), "Named by the backend");
         assert_eq!(
-            wallet.for_airgapped_signer(&signer()).alias,
+            wallet.for_airgapped_signer(airgapped(&signer())).alias,
             wallet.descriptor_alias()
         );
     }

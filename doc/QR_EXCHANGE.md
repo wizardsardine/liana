@@ -23,8 +23,9 @@ The device must support [BIP-377](https://github.com/bitcoin/bips/pull/2353) mes
   in the "Signing devices" settings section does the same, then asks the device to register the
   wallet.
 - **Removing a device**, in the "Signing devices" settings section, which lists every device
-  recorded: the cross next to a device removes it, after a confirmation. Liana no longer offers it
-  in any wallet, and its key stays in the wallets.
+  recorded, USB or QR: the cross next to a device removes it, after a confirmation. Liana no longer
+  offers it in any wallet, and its key stays in the wallets. A plugged device cannot be removed:
+  Liana records the USB devices it sees, a locked one once unlocked from that section.
 - **Verifying a receive address**, from the receive screen: the device shows the address on its own
   screen, and Liana checks it is the one it expects.
 - **Signing a transaction**, from the PSBT screen: pick the device in the list of signers. A PSBT

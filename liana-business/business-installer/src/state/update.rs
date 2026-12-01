@@ -18,11 +18,11 @@ use liana_connect::ws_business::{
 };
 use liana_gui::{
     airgap::{
-        device::{get_keys, AirgappedDevice, Answer, Signer as AirgapSigner},
+        device::{get_keys, Answer, Signer as AirgapSigner},
         error::Error as AirgapError,
     },
     app::state::airgap::{AirgapModal, AirgapOutcome, Message as AirgapMessage},
-    backup::bip139::firmware_version,
+    device::Device,
 };
 use liana_i18n::t;
 use liana_ui::widget::text_input;
@@ -2098,7 +2098,7 @@ impl State {
                                         "{} {}",
                                         device.vendor, device.model
                                     ))),
-                                    Some(firmware_version(&device.version)),
+                                    Some(device.version.clone()),
                                     None,
                                 ),
                                 Some(views::XpubInputSource::File { name }) => {
@@ -2161,7 +2161,7 @@ impl State {
         task
     }
 
-    fn store_device(&self, device: AirgappedDevice) -> Task<Msg> {
+    fn store_device(&self, device: Device) -> Task<Msg> {
         let store = crate::settings::store_device(
             self.network,
             self.datadir.network_directory(self.network),

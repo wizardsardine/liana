@@ -1,5 +1,5 @@
 use liana_ui::{
-    component::{list::DeviceStatus, modal},
+    component::{button::EntryWidth, list::DeviceStatus, modal},
     widget::*,
 };
 
@@ -18,7 +18,7 @@ pub fn hw_list_view_verify_address(
         ..
     } = hw
     else {
-        return unusable_device_entry(hw);
+        return unusable_device_entry(hw, EntryWidth::Standard);
     };
     let (status, on_press) = if chosen {
         (DeviceStatus::Processing, None)

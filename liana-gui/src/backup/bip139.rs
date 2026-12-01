@@ -5,7 +5,7 @@ use std::{
     sync::Arc,
 };
 
-use bip377::ll::response::{Capabilities, FirmwareVersion, ReleaseFlag};
+use bip377::ll::response::Capabilities;
 use chrono::{Duration, Utc};
 use liana::{
     descriptors::LianaDescriptor,
@@ -23,7 +23,7 @@ use serde_json::{Map, Value};
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::{
-    airgap::device::{AirgappedDevice, Registration},
+    airgap::device::Registration,
     app::{
         settings::{
             fiat::PriceSetting, KeySetting, LianaWalletSettings, SettingsError, WalletSettings,
@@ -38,6 +38,7 @@ use crate::{
         model::{HistoryCursor, HistoryTransaction},
         Daemon, DaemonBackend,
     },
+    device::{self, Airgapped, DeviceType},
     dir::LianaDirectory,
     export::Progress,
     hw::HardwareWalletConfig,
@@ -567,17 +568,21 @@ impl Bip139Backup {
     }
 
     fn add_airgapped_signers(&mut self, wallet: &Wallet) {
-        for signer in &wallet.airgapped_signers {
-            let registration = signer.registration(&wallet.descriptor_checksum);
+        for (signer, airgapped) in wallet
+            .devices
+            .iter()
+            .filter_map(|signer| signer.airgapped().map(|airgapped| (signer, airgapped)))
+        {
+            let registration = airgapped.registration(&wallet.descriptor_checksum);
             let registered = registration.is_some_and(|registration| {
                 registration.stored == Some(true) || registration.proof.is_some()
             });
             let device = Device {
                 vendor: Some(signer.vendor.clone()),
                 model: Some(signer.model.clone()),
-                firmware_version: Some(firmware_version(&signer.version)),
+                firmware_version: Some(signer.version.clone()),
                 transports: vec![Transport::Qr],
-                bip377_capabilities: vec![signer.capabilities.0],
+                bip377_capabilities: vec![airgapped.capabilities.0],
                 registered: Some(registered),
                 descriptor_checksum: registered.then(|| wallet.descriptor_checksum.clone()),
                 descriptor_stored: registration
@@ -679,7 +684,7 @@ impl Bip139Backup {
             .collect()
     }
 
-    pub fn airgapped_devices(&self, account: &Account) -> Vec<AirgappedDevice> {
+    pub fn airgapped_devices(&self, account: &Account) -> Vec<device::Device> {
         self.restored_devices(account)
             .into_iter()
             .filter_map(|device| match device {
@@ -747,7 +752,14 @@ impl Bip139Backup {
                                 proof: None,
                             }
                         };
-                        let mut airgapped = AirgappedDevice {
+                        let mut airgapped = Airgapped {
+                            capabilities: Capabilities(
+                                device.bip377_capabilities.first().copied().unwrap_or(0),
+                            ),
+                            registrations: Vec::new(),
+                        };
+                        airgapped.record(registration);
+                        restored.push(RestoredDevice::Qr(device::Device {
                             fingerprint: *fingerprint,
                             alias: account
                                 .keys
@@ -755,14 +767,9 @@ impl Bip139Backup {
                                 .and_then(|key| key.alias.clone()),
                             vendor: device.vendor.clone().unwrap_or_default(),
                             model: device.model.clone().unwrap_or_default(),
-                            version: parse_firmware_version(device.firmware_version.as_deref()),
-                            capabilities: Capabilities(
-                                device.bip377_capabilities.first().copied().unwrap_or(0),
-                            ),
-                            registrations: Vec::new(),
-                        };
-                        airgapped.record(registration);
-                        restored.push(RestoredDevice::Qr(airgapped));
+                            version: device.firmware_version.clone().unwrap_or_default(),
+                            device_type: DeviceType::Airgapped(airgapped),
+                        }));
                     } else if device.transports.contains(&Transport::Usb)
                         && registered
                         && hex::decode(&token).is_ok_and(|token| token.len() == 32)
@@ -784,7 +791,7 @@ impl Bip139Backup {
 
 enum RestoredDevice {
     Usb(HardwareWalletConfig),
-    Qr(AirgappedDevice),
+    Qr(device::Device),
 }
 
 impl Account {
@@ -918,47 +925,6 @@ fn birth_block(network: Network, timestamp: u64) -> Option<u32> {
     u32::try_from(timestamp.checked_sub(genesis_time)? / 600).ok()
 }
 
-pub fn firmware_version(version: &FirmwareVersion) -> String {
-    let base = format!("{}.{}.{}", version.major, version.minor, version.patch);
-    match version.flag {
-        ReleaseFlag::Stable => base,
-        ReleaseFlag::Alpha(number) => format!("{base}-alpha{number}"),
-        ReleaseFlag::Beta(number) => format!("{base}-beta{number}"),
-        ReleaseFlag::ReleaseCandidate(number) => format!("{base}-rc{number}"),
-        ReleaseFlag::Unknown { number, .. } => format!("{base}-prerelease{number}"),
-    }
-}
-
-fn parse_firmware_version(version: Option<&str>) -> FirmwareVersion {
-    let (numbers, prerelease) = match version.and_then(|version| version.split_once('-')) {
-        Some((numbers, prerelease)) => (numbers, Some(prerelease)),
-        None => (version.unwrap_or_default(), None),
-    };
-    let mut parts = numbers.split('.').map(|part| part.parse().unwrap_or(0));
-    FirmwareVersion {
-        major: parts.next().unwrap_or(0),
-        minor: parts.next().unwrap_or(0),
-        patch: parts.next().unwrap_or(0),
-        flag: match prerelease {
-            None => ReleaseFlag::Stable,
-            Some(prerelease) => {
-                let (tag, number) = prerelease.split_at(
-                    prerelease
-                        .find(|c: char| c.is_ascii_digit())
-                        .unwrap_or(prerelease.len()),
-                );
-                let number = number.parse().unwrap_or(0);
-                match tag {
-                    "alpha" => ReleaseFlag::Alpha(number),
-                    "beta" => ReleaseFlag::Beta(number),
-                    "rc" => ReleaseFlag::ReleaseCandidate(number),
-                    _ => ReleaseFlag::Unknown { channel: 0, number },
-                }
-            }
-        },
-    }
-}
-
 async fn labels(daemon: &Arc<dyn Daemon + Sync + Send>) -> Result<bip329::Labels, Error> {
     let mut labels = Vec::new();
     let mut start = 0;
@@ -1028,7 +994,7 @@ mod tests {
         str::FromStr,
     };
 
-    use bip377::ll::response::{Capabilities, FirmwareVersion, ReleaseFlag};
+    use bip377::ll::response::Capabilities;
     use liana::{
         descriptors::LianaDescriptor,
         miniscript::bitcoin::{
@@ -1042,18 +1008,18 @@ mod tests {
     use serde_json::{json, Value};
 
     use crate::{
-        airgap::device::{AirgappedDevice, Registration},
+        airgap::device::Registration,
         app::{
             settings::{fiat::PriceSetting, LianaWalletSettings},
             wallet::Wallet,
         },
         backup::{
             bip139::{
-                birth_block, firmware_version, parse_firmware_version, wallet_settings,
-                Bip139Backup, OwnerType, Role, Transport, WalletData,
+                birth_block, wallet_settings, Bip139Backup, OwnerType, Role, Transport, WalletData,
             },
             liana_version, read, LegacyBackup,
         },
+        device::{Airgapped, Device, DeviceType},
         hw::HardwareWalletConfig,
         services::fiat::{Currency, PriceSource},
     };
@@ -1091,23 +1057,20 @@ mod tests {
             .collect()
     }
 
-    fn qr_device(fingerprint_hex: &str, registration: Registration) -> AirgappedDevice {
-        let mut device = AirgappedDevice {
+    fn qr_device(fingerprint_hex: &str, registration: Registration) -> Device {
+        let mut airgapped = Airgapped {
+            capabilities: Capabilities(3),
+            registrations: Vec::new(),
+        };
+        airgapped.record(registration);
+        Device {
             fingerprint: fingerprint(fingerprint_hex),
             alias: None,
             vendor: "test vendor".to_owned(),
             model: "test signer".to_owned(),
-            version: FirmwareVersion {
-                major: 1,
-                minor: 2,
-                patch: 0,
-                flag: ReleaseFlag::Beta(1),
-            },
-            capabilities: Capabilities(3),
-            registrations: Vec::new(),
-        };
-        device.record(registration);
-        device
+            version: "1.2.0-beta1".to_owned(),
+            device_type: DeviceType::Airgapped(airgapped),
+        }
     }
 
     fn wallet() -> (Wallet, LianaWalletSettings, WalletData) {
@@ -1120,7 +1083,7 @@ mod tests {
                 (fingerprint(CAROL), "Carol".to_owned()),
             ]))
             .with_provider_keys(HashSet::from([fingerprint(CAROL)]))
-            .with_airgapped_signers(&[
+            .with_devices(&[
                 qr_device(
                     ALICE,
                     Registration {
@@ -1391,15 +1354,21 @@ mod tests {
             .collect();
         assert_eq!(devices, expected);
         let expected: Vec<_> = wallet
-            .airgapped_signers
+            .devices
             .iter()
-            .map(|device| AirgappedDevice {
+            .map(|device| Device {
                 alias: wallet.keys_aliases.get(&device.fingerprint).cloned(),
-                registrations: device
-                    .registration(&wallet.descriptor_checksum)
-                    .cloned()
-                    .into_iter()
-                    .collect(),
+                device_type: match &device.device_type {
+                    DeviceType::Airgapped(airgapped) => DeviceType::Airgapped(Airgapped {
+                        registrations: airgapped
+                            .registration(&wallet.descriptor_checksum)
+                            .cloned()
+                            .into_iter()
+                            .collect(),
+                        ..airgapped.clone()
+                    }),
+                    DeviceType::Usb => DeviceType::Usb,
+                },
                 ..device.clone()
             })
             .collect();
@@ -1447,10 +1416,10 @@ mod tests {
         assert!(backup.hardware_wallets(account).is_empty());
         let devices = backup.airgapped_devices(account);
         assert_eq!(devices.len(), 1);
-        assert_eq!(devices[0].version.minor, 3);
-        assert_eq!(devices[0].version.flag, ReleaseFlag::Stable);
-        assert_eq!(devices[0].capabilities, Capabilities(0));
-        assert!(devices[0].registrations.is_empty());
+        assert_eq!(devices[0].version, "1.3.0");
+        let airgapped = devices[0].airgapped().unwrap();
+        assert_eq!(airgapped.capabilities, Capabilities(0));
+        assert!(airgapped.registrations.is_empty());
 
         let preferences = backup.preferences();
         assert_eq!(preferences.start_internal_bitcoind, None);
@@ -1663,37 +1632,6 @@ mod tests {
     }
 
     #[test]
-    fn the_firmware_version_keeps_its_pre_release_number() {
-        for version in [
-            "1.2.3",
-            "1.2.3-alpha1",
-            "1.2.3-beta3",
-            "1.2.3-rc2",
-            "1.2.3-prerelease4",
-        ] {
-            assert_eq!(
-                firmware_version(&parse_firmware_version(Some(version))),
-                version
-            );
-        }
-        assert_eq!(
-            parse_firmware_version(Some("1.2.3-rc2")).flag,
-            ReleaseFlag::ReleaseCandidate(2)
-        );
-        assert_eq!(
-            parse_firmware_version(Some("1.2.3-prerelease4")).flag,
-            ReleaseFlag::Unknown {
-                channel: 0,
-                number: 4
-            }
-        );
-        assert_eq!(
-            parse_firmware_version(Some("1.2.3-rc")).flag,
-            ReleaseFlag::ReleaseCandidate(0)
-        );
-    }
-
-    #[test]
     fn only_the_first_capabilities_entry_is_read() {
         for (entries, expected) in [("[5, 9]", 5), ("[]", 0)] {
             let json = LIANA.replace("[3]", entries);
@@ -1702,7 +1640,7 @@ mod tests {
             assert_eq!(devices.len(), 3);
             assert!(devices
                 .iter()
-                .all(|device| device.capabilities == Capabilities(expected)));
+                .all(|device| device.airgapped().unwrap().capabilities == Capabilities(expected)));
         }
     }
 

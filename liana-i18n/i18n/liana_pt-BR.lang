@@ -2333,16 +2333,24 @@ settings-date-invalid => "Provided date is invalid" => "A data informada é inv�
 
 settings-day => "Day:" => "Dia:"
 
+settings-device-connection => "Connection" => NONE
+
 settings-device-fingerprint => "Fingerprint" => NONE
 
 settings-device-model => "Model" => NONE
 
+settings-device-qr => "QR code" => NONE
+
 settings-device-registered => "Registered on this wallet" => NONE
+
+settings-device-usb => "USB" => NONE
 
 settings-device-vendor => "Vendor" => NONE
 
+settings-device-version => "Firmware version" => NONE
+
 settings-devices-empty
-=> "No signing device recorded yet. They are added by QR code."
+=> "No signing device recorded yet. They are recorded when used over USB or added by QR code."
 => NONE;;
 
 settings-email-invalid => "Email is invalid" => "O e-mail é inválido"

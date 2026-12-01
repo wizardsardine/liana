@@ -380,10 +380,11 @@ QR signing device:
           shows its error on the QR entry instead
     Saved as XpubInputSource::Airgapped: source "device", device_kind
     `other` "<vendor> <model>" and the firmware version.
-    On save, the device is also added to the top-level `airgapped_signers` of
-    the user's settings blob (`settings::store_device()`: a REST
-    BackendClient opened with the cached tokens, fetch, save_device(), store),
-    with the key's alias. A device already stored keeps its data. A wallet then
+    On save, the device is also added to the top-level `devices` of the user's
+    settings blob (`settings::store_device()`: a REST BackendClient
+    opened with the cached tokens, fetch, save_seen_device(), store), with the
+    key's alias. A device already stored takes the scanned vendor, model and
+    version and keeps its alias and registrations. A wallet then
     lists it as soon as its descriptor holds the key, so nothing moves it into
     a wallet. A failed store is logged and shown in the warning modal; the key
     stays saved. Until liana-backend serves the settings, nothing is stored.
@@ -632,8 +633,9 @@ The settings UI is implemented in `src/settings/ui.rs`, with four sections:
   wallet metadata. There is no backup import: liana-backend has no API for it.
   The QR signing devices of the user come from the settings blob the backend
   keeps for the user, fetched with `fetch_settings()` and parsed by the client:
-  once in the top-level `airgapped_signers`, with a registration per
-  descriptor. Signing, verifying an address
+  once in the top-level `devices`, with a
+  registration per descriptor. The USB devices the app sees are recorded there
+  as well (`App::with_backend_devices()`). Signing, verifying an address
   and registering list them. The register modal also adds a QR signing device
   (scan its key response, the request holding every derivation path of the
   descriptor). Registering and adding write the whole settings back
@@ -642,9 +644,10 @@ The settings UI is implemented in `src/settings/ui.rs`, with four sections:
   flows: the settings UI forwards their messages to it. Until liana-backend
   serves the settings, the client fetches none and stores nothing, so an added
   device lasts for the session.
-- **Signing devices** - every QR signing device recorded in the settings blob,
+- **Signing devices** - every device recorded in the settings blob, USB or QR,
   each removed after a confirmation, which writes the settings back the same
-  way. "Add a signing device by QR code" scans the keys of a QR signing device,
+  way. A plugged device cannot be removed, a locked one is unlocked there.
+  "Add a signing device by QR code" scans the keys of a QR signing device,
   records it and asks it to register the wallet. It is the liana-gui
   `DevicesSettingsState<BusinessSettings>` opened `with_backend_signers()`
   (`Msg::DevicesSection`): while it is open the

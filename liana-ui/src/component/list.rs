@@ -410,6 +410,15 @@ pub fn with_delete_button<'a, M: Clone + 'a>(
     .into()
 }
 
+/// Leaves the slot of the delete button empty after a [`EntryWidth::Deletable`] entry.
+pub fn with_delete_placeholder<'a, M: 'a>(entry: Element<'a, M>) -> Element<'a, M> {
+    row![entry, Space::with_width(button::ENTRY_DELETE_SLOT)]
+        .spacing(button::ENTRY_DELETE_GAP)
+        .align_y(Alignment::Center)
+        .width(Length::Shrink)
+        .into()
+}
+
 pub fn entry_wallet<'a, M: Clone + 'a>(
     accent: Option<EntryAccent>,
     title: impl Display,

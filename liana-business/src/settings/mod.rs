@@ -17,7 +17,6 @@ pub use ui::BusinessSettingsUI;
 use liana::miniscript::bitcoin;
 use liana::miniscript::bitcoin::bip32::Fingerprint;
 use liana_gui::{
-    airgap::device::AirgappedDevice,
     app::{
         self,
         cache::{Cache, DaemonCache},
@@ -28,6 +27,7 @@ use liana_gui::{
         wallet::Wallet as AppWallet,
     },
     daemon::model::ListCoinsResult,
+    device::Device,
     dir::{LianaDirectory, NetworkDirectory},
     hw::HardwareWalletConfig,
     services::connect::client::backend::{api, BackendWalletClient},
@@ -88,7 +88,7 @@ pub struct BusinessSettings {
     #[serde(default)]
     pub wallets: Vec<BusinessWalletSettings>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub airgapped_signers: Vec<AirgappedDevice>,
+    pub devices: Vec<Device>,
 }
 
 impl BusinessSettings {
@@ -125,12 +125,12 @@ impl SettingsTrait for BusinessSettings {
         &mut self.wallets
     }
 
-    fn airgapped_signers(&self) -> &[AirgappedDevice] {
-        &self.airgapped_signers
+    fn devices(&self) -> &[Device] {
+        &self.devices
     }
 
-    fn airgapped_signers_mut(&mut self) -> &mut Vec<AirgappedDevice> {
-        &mut self.airgapped_signers
+    fn devices_mut(&mut self) -> &mut Vec<Device> {
+        &mut self.devices
     }
 
     fn create_app_for_remote_backend(
@@ -156,14 +156,14 @@ impl SettingsTrait for BusinessSettings {
                 })
                 .collect();
 
-            let airgapped_signers: Vec<AirgappedDevice> = remote_settings
+            let devices: Vec<Device> = remote_settings
                 .map(serde_json::from_value::<BusinessSettings>)
                 .transpose()
                 .unwrap_or_else(|e| {
                     tracing::warn!("Ignoring the stored settings: {e}");
                     None
                 })
-                .map(|settings| settings.airgapped_signers)
+                .map(|settings| settings.devices)
                 .unwrap_or_default();
 
             let aliases: HashMap<Fingerprint, String> = wallet
@@ -215,7 +215,7 @@ impl SettingsTrait for BusinessSettings {
                     .with_key_aliases(aliases)
                     .with_provider_keys(provider_keys)
                     .with_hardware_wallets(hws)
-                    .with_airgapped_signers(&airgapped_signers)
+                    .with_devices(&devices)
                     .with_remote_backend_auth(auth_cfg)
                     .with_fiat_price_setting(fiat_price_setting)
                     .load_hotsigners(&liana_dir, network)
@@ -243,7 +243,7 @@ impl SettingsTrait for BusinessSettings {
                 pane_size: Cell::new(iced::window::Settings::default().size),
             };
 
-            Ok(app::App::new(
+            let (app, task) = app::App::new(
                 cache,
                 app_wallet,
                 config,
@@ -251,7 +251,8 @@ impl SettingsTrait for BusinessSettings {
                 liana_dir,
                 None,
                 None,
-            ))
+            );
+            Ok((app.with_backend_devices(), task))
         })())
     }
 }

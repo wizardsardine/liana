@@ -20,7 +20,7 @@ use liana_ui::{
 use async_hwi::DeviceKind;
 
 use crate::{
-    airgap::device::{AirgappedDevice, Answer, Registration, RequestBuilder},
+    airgap::device::{Answer, Registration, RequestBuilder},
     app::{
         settings::KeySetting,
         state::{
@@ -30,6 +30,7 @@ use crate::{
         wallet::wallet_name,
     },
     backup::bip139::{Bip139Backup, Bip139Network},
+    device::Device,
     dir::LianaDirectory,
     export::{ImportExportMessage, ImportExportType, Progress},
     hw::{HardwareWallet, HardwareWallets},
@@ -311,7 +312,7 @@ pub struct RegisterDescriptor {
     chosen_hw: Option<usize>,
     hmacs: Vec<(Fingerprint, DeviceKind, Option<[u8; 32]>)>,
     registered: HashSet<Fingerprint>,
-    airgapped_signers: Vec<AirgappedDevice>,
+    airgapped_signers: Vec<Device>,
     modal: Option<AirgapModal>,
     liana_directory: LianaDirectory,
     error: Option<Error>,
@@ -349,11 +350,12 @@ impl RegisterDescriptor {
     }
 
     fn on_select_airgapped_signer(&mut self, fingerprint: Fingerprint) -> Task<Message> {
-        let (Some(descriptor), Some(signer)) = (
+        let (Some(descriptor), Some(airgapped)) = (
             self.descriptor.as_ref(),
             self.airgapped_signers
                 .iter()
-                .find(|signer| signer.fingerprint == fingerprint),
+                .find(|signer| signer.fingerprint == fingerprint)
+                .and_then(|signer| signer.airgapped()),
         ) else {
             log::warn!("no descriptor or no signing device {fingerprint} to register with");
             return Task::none();
@@ -361,11 +363,11 @@ impl RegisterDescriptor {
         let builder = RequestBuilder {
             alias: wallet_name(descriptor),
             descriptor: descriptor.clone(),
-            registration: signer
+            registration: airgapped
                 .registration(&descriptor.checksum())
                 .cloned()
                 .unwrap_or_default(),
-            capabilities: signer.capabilities,
+            capabilities: airgapped.capabilities,
         };
         match builder.register().and_then(|request| {
             AirgapModal::new(
@@ -401,12 +403,13 @@ impl RegisterDescriptor {
                 else {
                     return task;
                 };
-                if let Some(signer) = self
+                if let Some(airgapped) = self
                     .airgapped_signers
                     .iter_mut()
                     .find(|signer| signer.fingerprint == fingerprint)
+                    .and_then(|signer| signer.airgapped_mut())
                 {
-                    signer.record(Registration {
+                    airgapped.record(Registration {
                         descriptor_checksum: self
                             .descriptor
                             .as_ref()
@@ -726,14 +729,15 @@ mod tests {
     use std::{path::PathBuf, str::FromStr};
 
     use bip138::descriptor::dpk_to_root_pk;
-    use bip377::ll::response::{Capabilities, FirmwareVersion, ReleaseFlag};
+    use bip377::ll::response::Capabilities;
     use liana::{
         descriptors::LianaDescriptor,
         miniscript::bitcoin::{bip32::Fingerprint, Network},
     };
 
     use crate::{
-        airgap::device::{AirgappedDevice, Registration},
+        airgap::device::Registration,
+        device::{Airgapped, Device, DeviceType},
         dir::LianaDirectory,
         export::encrypt_wallet_backup,
         hw::HardwareWallets,
@@ -753,7 +757,7 @@ mod tests {
     const DESCRIPTOR: &str = include_str!("../../../../test_assets/backup/wallet.descriptor");
     const DESC: &str = "wsh(or_d(multi(2,[ffd63c8d/48'/1'/0'/2']tpubDExA3EC3iAsPxPhFn4j6gMiVup6V2eH3qKyk69RcTc9TTNRfFYVPad8bJD5FCHVQxyBT4izKsvr7Btd2R4xmQ1hZkvsqGBaeE82J71uTK4N/<0;1>/*,[de6eb005/48'/1'/0'/2']tpubDFGuYfS2JwiUSEXiQuNGdT3R7WTDhbaE6jbUhgYSSdhmfQcSx7ZntMPPv7nrkvAqjpj3jX9wbhSGMeKVao4qAzhbNyBi7iQmv5xxQk6H6jz/<0;1>/*),and_v(v:pkh([ffd63c8d/48'/1'/0'/2']tpubDExA3EC3iAsPxPhFn4j6gMiVup6V2eH3qKyk69RcTc9TTNRfFYVPad8bJD5FCHVQxyBT4izKsvr7Btd2R4xmQ1hZkvsqGBaeE82J71uTK4N/<2;3>/*),older(3))))#p9ax3xxp";
 
-    fn context(descriptor: &LianaDescriptor, signer: &AirgappedDevice) -> Context {
+    fn context(descriptor: &LianaDescriptor, signer: &Device) -> Context {
         let mut ctx = Context::new(
             Network::Testnet,
             LianaDirectory::new(PathBuf::new()),
@@ -768,19 +772,16 @@ mod tests {
     #[test]
     fn a_registration_survives_going_back_to_the_editor() {
         let descriptor = LianaDescriptor::from_str(DESC).unwrap();
-        let signer = AirgappedDevice {
-            fingerprint: "de6eb005".parse().unwrap(),
-            alias: None,
-            vendor: "Blockstream".to_owned(),
-            model: "Jade".to_owned(),
-            version: FirmwareVersion {
-                major: 1,
-                minor: 0,
-                patch: 0,
-                flag: ReleaseFlag::Stable,
-            },
-            capabilities: Capabilities(Capabilities::BIP380_DESCRIPTORS),
-            registrations: Vec::new(),
+        let signer = Device {
+            device_type: DeviceType::Airgapped(Airgapped {
+                capabilities: Capabilities(Capabilities::BIP380_DESCRIPTORS),
+                registrations: Vec::new(),
+            }),
+            ..Device::from_usb(
+                async_hwi::DeviceKind::Jade,
+                "de6eb005".parse().unwrap(),
+                None,
+            )
         };
         let registration = Registration {
             descriptor_checksum: Some(descriptor.checksum()),
@@ -789,13 +790,18 @@ mod tests {
         };
         let mut step = RegisterDescriptor::new_create_wallet();
         step.load_context(&context(&descriptor, &signer));
-        step.airgapped_signers[0].record(registration.clone());
+        step.airgapped_signers[0]
+            .airgapped_mut()
+            .unwrap()
+            .record(registration.clone());
 
         let mut ctx = context(&descriptor, &signer);
         step.load_context(&ctx);
         assert!(step.apply(&mut ctx));
         assert_eq!(
-            ctx.airgapped_signers[&signer.fingerprint].registration(&descriptor.checksum()),
+            ctx.airgapped_signers[&signer.fingerprint]
+                .airgapped()
+                .and_then(|airgapped| airgapped.registration(&descriptor.checksum())),
             Some(&registration)
         );
     }

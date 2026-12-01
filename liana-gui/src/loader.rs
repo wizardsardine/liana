@@ -440,12 +440,12 @@ pub async fn load_application(
     ),
     Error,
 > {
-    let airgapped_signers = LianaSettings::from_file(&datadir_path.network_directory(network))
-        .map(|settings| settings.airgapped_signers)
+    let devices = LianaSettings::from_file(&datadir_path.network_directory(network))
+        .map(|settings| settings.devices)
         .unwrap_or_default();
     let wallet = Wallet::new(info.descriptors.main)
         .load_from_settings(wallet_settings)?
-        .with_airgapped_signers(&airgapped_signers)
+        .with_devices(&devices)
         .load_hotsigners(&datadir_path, network)?;
 
     let coins = coins_to_cache(daemon.clone()).await.map(|res| res.coins)?;
