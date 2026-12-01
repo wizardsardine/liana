@@ -30,7 +30,6 @@ use liana_ui::{
 };
 
 use crate::{
-    airgap::device::AirgappedDevice,
     app::{
         cache::Cache,
         error::Error,
@@ -45,6 +44,7 @@ use crate::{
         },
     },
     daemon::model::{Coin, SpendTx},
+    device::{self, Device},
     hw::HardwareWallet,
     t,
     view::hw::{device_list_entry, HwRowMode},
@@ -367,7 +367,7 @@ fn change_view<'a>(
 pub fn sign_action<'a>(
     warning: Option<&Error>,
     hws: &'a [HardwareWallet],
-    airgapped_signers: &'a [AirgappedDevice],
+    devices: &'a [Device],
     keys_aliases: &'a HashMap<Fingerprint, String>,
     descriptor: &LianaDescriptor,
     signer: Option<Fingerprint>,
@@ -378,8 +378,21 @@ pub fn sign_action<'a>(
     options_open: bool,
 ) -> Element<'a, Message> {
     let title = t!("psbt-select-signing-device");
+    let airgapped_signers: Vec<&Device> = device::unplugged(devices, hws)
+        .filter(|device| device.airgapped().is_some())
+        .collect();
+    // keys that signed without a row of their own, e.g. a QR device not saved in the wallet
+    let listed: HashSet<Fingerprint> = hws
+        .iter()
+        .filter_map(HardwareWallet::fingerprint)
+        .chain(airgapped_signers.iter().map(|device| device.fingerprint))
+        .chain(signer)
+        .collect();
+    let mut signed_unlisted: Vec<Fingerprint> = signed.difference(&listed).copied().collect();
+    signed_unlisted.sort();
 
-    let mut signers: Vec<Element<'a, Message>> = if hws.is_empty() && airgapped_signers.is_empty() {
+    let no_signers = hws.is_empty() && airgapped_signers.is_empty() && signed_unlisted.is_empty();
+    let mut signers: Vec<Element<'a, Message>> = if no_signers {
         vec![modal::modal_no_devices_placeholder()]
     } else {
         hws.iter()
@@ -418,7 +431,7 @@ pub fn sign_action<'a>(
         };
         signers.push(modal::airgapped_signer_entry(
             Some(format!("#{fingerprint}")),
-            Some(&airgapped_signer.model),
+            Some(airgapped_signer.label()),
             keys_aliases
                 .get(&fingerprint)
                 .or(airgapped_signer.alias.as_ref()),
@@ -426,6 +439,21 @@ pub fn sign_action<'a>(
             (can_sign && !signed.contains(&fingerprint)).then_some(Message::Spend(
                 SpendTxMessage::SelectAirgappedSigner(fingerprint),
             )),
+        ));
+    }
+
+    for fingerprint in signed_unlisted {
+        let device = devices
+            .iter()
+            .find(|device| device.fingerprint == fingerprint);
+        signers.push(modal::device_entry(
+            Some(format!("#{fingerprint}")),
+            device.map(Device::label),
+            keys_aliases
+                .get(&fingerprint)
+                .or(device.and_then(|device| device.alias.as_ref())),
+            DeviceStatus::Signed,
+            None,
         ));
     }
 

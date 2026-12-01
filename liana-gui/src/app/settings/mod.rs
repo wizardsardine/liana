@@ -24,9 +24,9 @@ use liana::miniscript::bitcoin;
 use lianad::commands::ListCoinsResult;
 
 use crate::{
-    airgap::device::AirgappedDevice,
     app::{self, state::State},
     daemon::Daemon,
+    device::Device,
     dir::{LianaDirectory, NetworkDirectory},
     hw::HardwareWalletConfig,
     services::connect::client::backend::{api, BackendWalletClient},
@@ -60,11 +60,11 @@ pub trait SettingsTrait: Clone + Default + Serialize + DeserializeOwned + Send +
     /// Get mutable access to wallet settings.
     fn wallets_mut(&mut self) -> &mut Vec<Self::Wallet>;
 
-    /// Get the QR signing devices of the network.
-    fn airgapped_signers(&self) -> &[AirgappedDevice];
+    /// Get the signing devices of the network.
+    fn devices(&self) -> &[Device];
 
-    /// Get mutable access to the QR signing devices of the network.
-    fn airgapped_signers_mut(&mut self) -> &mut Vec<AirgappedDevice>;
+    /// Get mutable access to the signing devices of the network.
+    fn devices_mut(&mut self) -> &mut Vec<Device>;
 
     /// Create an App from Liana Connect remote backend data.
     ///
@@ -125,7 +125,7 @@ pub struct LianaSettings {
     #[serde(default)]
     pub wallets: Vec<LianaWalletSettings>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub airgapped_signers: Vec<AirgappedDevice>,
+    pub devices: Vec<Device>,
 }
 
 impl LianaSettings {
@@ -162,12 +162,12 @@ impl SettingsTrait for LianaSettings {
         &mut self.wallets
     }
 
-    fn airgapped_signers(&self) -> &[AirgappedDevice] {
-        &self.airgapped_signers
+    fn devices(&self) -> &[Device] {
+        &self.devices
     }
 
-    fn airgapped_signers_mut(&mut self) -> &mut Vec<AirgappedDevice> {
-        &mut self.airgapped_signers
+    fn devices_mut(&mut self) -> &mut Vec<Device> {
+        &mut self.devices
     }
 
     fn create_app_for_remote_backend(
@@ -258,7 +258,7 @@ where
 
     let settings = updater(settings);
 
-    if settings.wallets().is_empty() && settings.airgapped_signers().is_empty() {
+    if settings.wallets().is_empty() && settings.devices().is_empty() {
         tokio::fs::remove_file(&path)
             .await
             .map_err(|e| SettingsError::ReadingFile(e.to_string()))?;
@@ -806,6 +806,7 @@ mod test {
     use crate::{
         airgap::display::QrSettings,
         app::settings::{KeySetting, LianaWalletSettings},
+        device::{Device, DeviceType},
     };
     use std::env;
 
@@ -1055,5 +1056,20 @@ mod test {
                 .unwrap()
                 .provider_key
         );
+    }
+
+    #[test]
+    fn a_usb_device_roundtrips() {
+        let raw = serde_json::json!({
+            "fingerprint": "9f141cf0",
+            "type": "usb",
+            "vendor": "Ledger",
+            "model": "",
+            "version": "2.1.0",
+        });
+        let device: Device = serde_json::from_value(raw.clone()).unwrap();
+        assert_eq!(device.device_type, DeviceType::Usb);
+        assert_eq!(device.version, "2.1.0");
+        assert_eq!(serde_json::to_value(&device).unwrap(), raw);
     }
 }

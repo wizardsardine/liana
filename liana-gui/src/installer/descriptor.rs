@@ -6,8 +6,8 @@ use liana::miniscript::{
 };
 
 use crate::{
-    airgap::device::AirgappedDevice,
     app::settings::ProviderKey,
+    device::Device,
     hw::{is_compatible_with_tapminiscript, min_taproot_version},
     t,
 };
@@ -21,7 +21,7 @@ const ENABLE_COSIGNER_KEYS: bool = true;
 pub enum KeySource {
     /// A hardware signing device with the given kind and version.
     Device(DeviceKind, Option<Version>),
-    Airgapped(AirgappedDevice),
+    Airgapped(Device),
     /// A hot signer on the user's computer.
     HotSigner,
     /// A manually inserted xpub.
@@ -53,10 +53,12 @@ impl KeySource {
             KeySource::Device(device_kind, version) => {
                 !use_taproot || is_compatible_with_tapminiscript(device_kind, version.as_ref())
             }
-            KeySource::Airgapped(device) => device.capabilities.supports(if use_taproot {
-                Capability::MiniscriptTaproot
-            } else {
-                Capability::MiniscriptSegwitV0
+            KeySource::Airgapped(device) => device.airgapped().is_some_and(|airgapped| {
+                airgapped.capabilities.supports(if use_taproot {
+                    Capability::MiniscriptTaproot
+                } else {
+                    Capability::MiniscriptSegwitV0
+                })
             }),
             _ => true,
         }
@@ -110,7 +112,7 @@ impl KeySource {
         }
     }
 
-    pub fn airgapped_signer(&self) -> Option<&AirgappedDevice> {
+    pub fn airgapped_signer(&self) -> Option<&Device> {
         match self {
             KeySource::Airgapped(signer) => Some(signer),
             _ => None,
@@ -304,25 +306,26 @@ impl PathWarning {
 mod tests {
     use std::str::FromStr;
 
-    use bip377::ll::response::{Capabilities, FirmwareVersion, ReleaseFlag};
+    use async_hwi::DeviceKind;
+    use bip377::ll::response::Capabilities;
     use liana::miniscript::bitcoin::bip32::Fingerprint;
 
-    use crate::{airgap::device::AirgappedDevice, installer::descriptor::KeySource};
+    use crate::{
+        device::{Airgapped, Device, DeviceType},
+        installer::descriptor::KeySource,
+    };
 
     fn qr_signer(capabilities: u32) -> KeySource {
-        KeySource::Airgapped(AirgappedDevice {
-            fingerprint: Fingerprint::from_str("9f141cf0").unwrap(),
-            alias: None,
-            vendor: "Blockstream".to_owned(),
-            model: "Jade".to_owned(),
-            version: FirmwareVersion {
-                major: 1,
-                minor: 0,
-                patch: 0,
-                flag: ReleaseFlag::Stable,
-            },
-            capabilities: Capabilities(capabilities),
-            registrations: Vec::new(),
+        KeySource::Airgapped(Device {
+            device_type: DeviceType::Airgapped(Airgapped {
+                capabilities: Capabilities(capabilities),
+                registrations: Vec::new(),
+            }),
+            ..Device::from_usb(
+                DeviceKind::Jade,
+                Fingerprint::from_str("9f141cf0").unwrap(),
+                None,
+            )
         })
     }
 

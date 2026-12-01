@@ -480,6 +480,38 @@ where
     )
 }
 
+/// A device entry with a remove button, or room for it, as wide as a standard entry.
+pub fn deletable_device_entry<'a, M, F, K, A>(
+    fingerprint: Option<F>,
+    kind: Option<K>,
+    alias: Option<A>,
+    status: DeviceStatus,
+    on_press: Option<M>,
+    removable: bool,
+    on_delete: Option<M>,
+) -> Element<'a, M>
+where
+    M: 'static + Clone,
+    F: Display + 'a,
+    K: Display + 'a,
+    A: Display + 'a,
+{
+    let entry = signer_entry(
+        device_tile(kind.is_some()),
+        fingerprint,
+        kind,
+        alias,
+        status,
+        button::EntryWidth::Deletable,
+        on_press,
+    );
+    if removable {
+        list::with_delete_button(entry, on_delete)
+    } else {
+        list::with_delete_placeholder(entry)
+    }
+}
+
 /// An air-gapped signer entry with a remove button, as wide as a standard entry.
 pub fn deletable_airgapped_signer_entry<'a, M, F, K, A>(
     fingerprint: Option<F>,

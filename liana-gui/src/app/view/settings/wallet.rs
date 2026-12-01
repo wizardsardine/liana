@@ -295,6 +295,7 @@ pub fn register_wallet_modal<'a>(
     registered: &HashSet<Fingerprint>,
     options_open: bool,
 ) -> Element<'a, Message> {
+    let warning = warning.map(|w| warn(Some(w)));
     let signers =
         hws.iter()
             .enumerate()
@@ -320,17 +321,23 @@ pub fn register_wallet_modal<'a>(
                 ))
             });
 
-    let airgapped_signers = &wallet.airgapped_signers;
-    let signers = airgapped_signers.iter().fold(signers, |col, signer| {
+    let airgapped_signers = wallet
+        .devices
+        .iter()
+        .filter_map(|signer| signer.airgapped().map(|airgapped| (signer, airgapped)));
+    let signers = airgapped_signers.fold(signers, |col, (signer, airgapped)| {
         let fingerprint = signer.fingerprint;
-        let status = if signer.registration(&wallet.descriptor_checksum).is_some() {
+        let status = if airgapped
+            .registration(&wallet.descriptor_checksum)
+            .is_some()
+        {
             DeviceStatus::Registered
         } else {
             DeviceStatus::None
         };
-        col.push(modal::airgapped_signer_entry(
+        let entry = modal::airgapped_signer_entry(
             Some(format!("#{fingerprint}")),
-            Some(&signer.model),
+            Some(signer.label()),
             wallet
                 .keys_aliases
                 .get(&fingerprint)
@@ -339,11 +346,16 @@ pub fn register_wallet_modal<'a>(
             Some(Message::Settings(SettingsMessage::RegisterAirgappedSigner(
                 fingerprint,
             ))),
-        ))
+        );
+        col.push(entry)
     });
 
-    let no_devices = (hws.is_empty() && wallet.airgapped_signers.is_empty())
-        .then(modal::modal_no_devices_placeholder);
+    let no_devices = (hws.is_empty()
+        && !wallet
+            .devices
+            .iter()
+            .any(|device| device.airgapped().is_some()))
+    .then(modal::modal_no_devices_placeholder);
     let options = modal::optional_section(
         options_open,
         t!("common-other-options"),
@@ -360,8 +372,6 @@ pub fn register_wallet_modal<'a>(
         .spacing(VSpacing::S)
         .align_x(Alignment::Center)
         .width(Length::Fill);
-    let warning = warning.map(|w| warn(Some(w)));
-
     column![warning, card::simple(devices)]
         .width(REGISTER_DEVICE_CARD_WIDTH)
         .into()

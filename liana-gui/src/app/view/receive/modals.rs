@@ -23,7 +23,6 @@ use liana_ui::{
 };
 
 use crate::{
-    airgap::device::AirgappedDevice,
     app::{
         error::Error,
         view::{
@@ -32,6 +31,7 @@ use crate::{
             warning::warn,
         },
     },
+    device::Device,
     hw::HardwareWallet,
     t,
 };
@@ -40,7 +40,7 @@ use crate::{
 pub fn verify_address_modal<'a>(
     warning: Option<&Error>,
     hws: &'a [HardwareWallet],
-    airgapped_signers: &'a [AirgappedDevice],
+    devices: &'a [Device],
     keys_aliases: &'a HashMap<Fingerprint, String>,
     chosen_hws: &HashSet<Fingerprint>,
     verified: &HashSet<Fingerprint>,
@@ -48,6 +48,10 @@ pub fn verify_address_modal<'a>(
     derivation_index: ChildNumber,
     qr_section_open: bool,
 ) -> Element<'a, Message> {
+    let airgapped_signers: Vec<&Device> = devices
+        .iter()
+        .filter(|device| device.airgapped().is_some())
+        .collect();
     let mut devices = Column::new().spacing(10);
     if hws.is_empty() && airgapped_signers.is_empty() {
         devices = devices.push(row![
