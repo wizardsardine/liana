@@ -35,7 +35,7 @@ use liana_ui::{
 
 use crate::{
     airgap::{
-        device::{get_keys, AirgappedDevice, Answer, Signer as AirgapSigner},
+        device::{get_keys, Answer, Signer as AirgapSigner},
         error::Error as AirgapError,
     },
     app::{
@@ -45,6 +45,7 @@ use crate::{
             export::ExportModal,
         },
     },
+    device::Device,
     dir::LianaDirectory,
     export::{ImportExportMessage, ImportExportType},
     hw::{HardwareWallet, HardwareWallets, UnsupportedReason},
@@ -601,7 +602,7 @@ impl SelectKeySource {
         };
         self.form_account = Some(account);
         self.details_error = None;
-        let record = AirgappedDevice::new(signer, Some(self.form_alias.value.clone()));
+        let record = Device::from_signer(signer, Some(self.form_alias.value.clone()));
         self.selected_key = SelectedKey::New(Box::new(Key {
             source: KeySource::Airgapped(record),
             name: self.form_alias.value.clone(),
@@ -1727,7 +1728,8 @@ mod tests {
     };
 
     use crate::{
-        airgap::device::{AirgappedDevice, Signer as AirgapSigner},
+        airgap::device::Signer as AirgapSigner,
+        device::Device,
         dir::LianaDirectory,
         installer::{
             descriptor::{Key, KeySource},
@@ -1868,7 +1870,7 @@ mod tests {
     #[test]
     fn a_signer_already_in_the_wallet_reuses_its_key() {
         let signer = scanned_signer();
-        let record = AirgappedDevice::new(&signer, None);
+        let record = Device::from_signer(&signer, None);
         let (mut step, fingerprint) = step_with_existing_key(KeySource::Airgapped(record));
         let _ = step.on_airgapped_signer(signer);
 

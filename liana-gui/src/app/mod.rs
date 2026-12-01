@@ -42,9 +42,11 @@ use crate::{
         menu::Menu,
         message::FiatMessage,
         settings::{LianaSettings, SettingsTrait, SettingsUI, WalletId},
+        state::settings::wallet::{record_devices, DeviceStore},
         wallet::Wallet,
     },
     daemon::{embedded::EmbeddedDaemon, Daemon, DaemonBackend, DaemonError},
+    device::Device,
     dir::LianaDirectory,
     node::{bitcoind::Bitcoind, NodeType},
 };
@@ -165,6 +167,7 @@ pub struct App<S: SettingsTrait = LianaSettings> {
     wallet: Arc<Wallet>,
     daemon: Arc<dyn Daemon + Sync + Send>,
     internal_bitcoind: Option<Bitcoind>,
+    backend_devices: bool,
 
     panels: Panels<S>,
 }
@@ -217,9 +220,50 @@ impl<S: SettingsTrait> App<S> {
                 daemon,
                 wallet,
                 internal_bitcoind,
+                backend_devices: false,
             },
             cmd,
         )
+    }
+
+    /// Records the signing devices in the remote backend settings, not in the settings file.
+    pub fn with_backend_devices(mut self) -> Self {
+        self.backend_devices = true;
+        self
+    }
+
+    fn device_store(&self) -> DeviceStore {
+        if self.backend_devices {
+            DeviceStore::Backend(self.daemon.clone())
+        } else {
+            DeviceStore::SettingsFile(self.cache.datadir_path.clone(), self.cache.network)
+        }
+    }
+
+    /// Records the devices just seen in the settings, and those of the wallet in the wallet.
+    fn record_devices(&mut self, seen: Vec<Device>) -> Task<Message> {
+        if seen.is_empty() {
+            return Task::none();
+        }
+        let mut wallet = self.wallet.as_ref().clone();
+        let panel = if wallet.record_seen_devices(&seen) {
+            self.wallet = Arc::new(wallet);
+            self.panels.current_mut().update(
+                self.daemon.clone(),
+                &self.cache,
+                Message::DevicesRecorded(self.wallet.clone()),
+            )
+        } else {
+            Task::none()
+        };
+        let store = self.device_store();
+        let record = Task::future(async move {
+            if let Err(e) = record_devices::<S>(store, seen).await {
+                error!("Failed to record the signing devices: {e}");
+            }
+        })
+        .discard();
+        Task::batch([panel, record])
     }
 
     pub fn wallet_id(&self) -> WalletId {
@@ -559,12 +603,17 @@ impl<S: SettingsTrait> App<S> {
                 let res = self.load_daemon_config(self.cache.datadir_path.clone(), *cfg);
                 self.update(Message::DaemonConfigLoaded(res))
             }
-            Message::WalletUpdated(Ok(wallet)) => {
-                self.wallet = wallet.clone();
+            Message::WalletChanged(res) => {
+                let res = res.map(|change| {
+                    let mut wallet = self.wallet.as_ref().clone();
+                    wallet.apply(change);
+                    self.wallet = Arc::new(wallet);
+                    self.wallet.clone()
+                });
                 self.panels.current_mut().update(
                     self.daemon.clone(),
                     &self.cache,
-                    Message::WalletUpdated(Ok(wallet)),
+                    Message::WalletUpdated(res),
                 )
             }
             Message::View(view::Message::Menu(menu)) => Task::batch([
@@ -579,6 +628,14 @@ impl<S: SettingsTrait> App<S> {
                 Task::none()
             }
             Message::View(view::Message::Clipboard(text)) => clipboard::write(text),
+            Message::HardwareWallets(msg) => Task::batch([
+                self.record_devices(msg.seen_devices()),
+                self.panels.current_mut().update(
+                    self.daemon.clone(),
+                    &self.cache,
+                    Message::HardwareWallets(msg),
+                ),
+            ]),
             Message::RbfChecked(res) => {
                 self.panels.transactions.set_rbf_check(res);
                 Task::none()

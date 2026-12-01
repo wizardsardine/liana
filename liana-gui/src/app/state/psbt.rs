@@ -777,7 +777,7 @@ impl Modal for SignModal {
                 view::psbt::sign_action(
                     self.error.as_ref(),
                     &self.hws.list,
-                    &self.wallet.airgapped_signers,
+                    &self.wallet.devices,
                     &self.wallet.keys_aliases,
                     &self.wallet.main_descriptor,
                     self.wallet.signer.as_ref().map(|s| s.fingerprint()),

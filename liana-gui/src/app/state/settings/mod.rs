@@ -166,12 +166,13 @@ impl SettingsUI<Message> for LianaSettingsUI {
                     DevicesSettingsState::<LianaSettings>::new(
                         self.data_dir.clone(),
                         self.wallet.clone(),
+                        cache.network,
                     )
                     .into(),
                 );
                 Task::none()
             }
-            Message::WalletUpdated(Ok(wallet)) => {
+            Message::WalletUpdated(Ok(wallet)) | Message::DevicesRecorded(wallet) => {
                 self.wallet = wallet.clone();
                 self.setting
                     .as_mut()
@@ -326,6 +327,7 @@ impl State for ImportExportSettingsState {
                 Ok(wallet) => self.wallet = wallet,
                 Err(e) => self.warning = Some(e),
             },
+            Message::DevicesRecorded(wallet) => self.wallet = wallet,
             Message::View(view::Message::Settings(view::SettingsMessage::EncryptWalletBackup(
                 encrypt,
             ))) => {
@@ -341,7 +343,7 @@ impl State for ImportExportSettingsState {
                         self.wallet.clone(),
                         privacy_mode,
                     ),
-                    Message::WalletUpdated,
+                    Message::WalletChanged,
                 );
             }
             Message::View(view::Message::ImportExport(ImportExportMessage::Close)) => {
@@ -358,7 +360,7 @@ impl State for ImportExportSettingsState {
                             aliases.into_iter().map(|(fg, ks)| (fg, ks.name)).collect(),
                             daemon,
                         ),
-                        Message::WalletUpdated,
+                        Message::WalletChanged,
                     );
                 } else if let Some(modal) = self.modal.as_mut() {
                     return modal.update(m);

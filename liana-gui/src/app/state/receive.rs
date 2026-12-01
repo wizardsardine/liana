@@ -594,7 +594,7 @@ impl VerifyAddressModal {
             None => view::receive::verify_address_modal(
                 self.warning.as_ref(),
                 &self.hws.list,
-                &self.wallet.airgapped_signers,
+                &self.wallet.devices,
                 &self.wallet.keys_aliases,
                 &self.chosen_hws,
                 &self.verified,

@@ -294,6 +294,7 @@ pub fn register_wallet_modal<'a>(
     chosen_hw: Option<usize>,
     registered: &HashSet<Fingerprint>,
 ) -> Element<'a, Message> {
+    let warning = warning.map(|w| warn(Some(w)));
     let signers =
         hws.iter()
             .enumerate()
@@ -319,17 +320,23 @@ pub fn register_wallet_modal<'a>(
                 ))
             });
 
-    let airgapped_signers = &wallet.airgapped_signers;
-    let signers = airgapped_signers.iter().fold(signers, |col, signer| {
+    let airgapped_signers = wallet
+        .devices
+        .iter()
+        .filter_map(|signer| signer.airgapped().map(|airgapped| (signer, airgapped)));
+    let signers = airgapped_signers.fold(signers, |col, (signer, airgapped)| {
         let fingerprint = signer.fingerprint;
-        let status = if signer.registration(&wallet.descriptor_checksum).is_some() {
+        let status = if airgapped
+            .registration(&wallet.descriptor_checksum)
+            .is_some()
+        {
             DeviceStatus::Registered
         } else {
             DeviceStatus::None
         };
-        col.push(modal::airgapped_signer_entry(
+        let entry = modal::airgapped_signer_entry(
             Some(format!("#{fingerprint}")),
-            Some(&signer.model),
+            Some(signer.label()),
             wallet
                 .keys_aliases
                 .get(&fingerprint)
@@ -338,7 +345,8 @@ pub fn register_wallet_modal<'a>(
             Some(Message::Settings(SettingsMessage::RegisterAirgappedSigner(
                 fingerprint,
             ))),
-        ))
+        );
+        col.push(entry)
     });
 
     let add = modal::add_qr_signer_entry(Some(|| {
@@ -348,8 +356,6 @@ pub fn register_wallet_modal<'a>(
     let devices = column![title, signers, add]
         .spacing(VSpacing::S)
         .width(Length::Fill);
-    let warning = warning.map(|w| warn(Some(w)));
-
     column![warning, card::simple(devices)]
         .width(REGISTER_DEVICE_CARD_WIDTH)
         .into()

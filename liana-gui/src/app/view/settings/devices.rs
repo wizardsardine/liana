@@ -7,7 +7,7 @@ use liana::miniscript::bitcoin::bip32::Fingerprint;
 use liana_ui::{
     component::{
         button, card,
-        list::DeviceStatus,
+        list::{self, DeviceStatus},
         modal,
         panels::setting::{header, setting_row, SectionKind},
         text::new,
@@ -18,7 +18,6 @@ use liana_ui::{
 };
 
 use crate::{
-    airgap::device::AirgappedDevice,
     app::{
         error::Error,
         view::{
@@ -28,6 +27,8 @@ use crate::{
         },
         wallet::Wallet,
     },
+    device::Device,
+    hw::{HardwareWallet, UnsupportedReason},
     t,
 };
 
@@ -35,41 +36,89 @@ use crate::{
 pub fn devices_settings<'a>(
     warning: Option<&'a Error>,
     wallet: &'a Wallet,
+    hws: &'a [HardwareWallet],
     processing: bool,
 ) -> Element<'a, Message> {
     let header = header(Some(SETTING_MSG), Some(SectionKind::Devices.title()), None);
     let warning = warning.map(|w| warn(Some(w)));
 
+    // A locked device shows how to unlock it, it is recorded once unlocked.
+    let locked = hws
+        .iter()
+        .filter(|hw| matches!(hw, HardwareWallet::Locked { .. }))
+        .fold(Column::new().spacing(VSpacing::S), |col, hw| {
+            col.push(list::with_delete_placeholder(
+                crate::view::hw::unusable_device_entry(hw, button::EntryWidth::Deletable),
+            ))
+        });
     let keys = wallet.descriptor_keys();
-    let entries =
-        wallet
-            .airgapped_signers
-            .iter()
-            .fold(Column::new().spacing(VSpacing::S), |col, device| {
-                let fingerprint = device.fingerprint;
-                let alias = wallet
-                    .keys_aliases
-                    .get(&fingerprint)
-                    .or(device.alias.as_ref());
-                // A device holding no key of the wallet has nothing to show.
-                let related = keys.contains(&fingerprint);
-                let status = if related {
-                    DeviceStatus::None
-                } else {
-                    DeviceStatus::Unrelated
-                };
-                col.push(modal::deletable_airgapped_signer_entry(
-                    Some(format!("#{fingerprint}")),
-                    Some(&device.model),
-                    alias,
-                    status,
-                    related.then_some(Message::Settings(SettingsMessage::ShowDevice(fingerprint))),
-                    (!processing).then_some(Message::Settings(SettingsMessage::RemoveDevice(
-                        fingerprint,
-                    ))),
-                ))
-            });
-    let no_device = wallet.airgapped_signers.is_empty();
+    let entries = wallet.devices.iter().fold(locked, |col, device| {
+        let fingerprint = device.fingerprint;
+        let alias = wallet
+            .keys_aliases
+            .get(&fingerprint)
+            .or(device.alias.as_ref());
+        // A device holding no key of the wallet has nothing to show.
+        let related = keys.contains(&fingerprint);
+        let status = if related {
+            DeviceStatus::None
+        } else {
+            DeviceStatus::Unrelated
+        };
+        let show = related.then_some(Message::Settings(SettingsMessage::ShowDevice(fingerprint)));
+        // A plugged device would be recorded again right away.
+        let plugged = hws.iter().any(|hw| hw.fingerprint() == Some(fingerprint));
+        let remove = (!processing).then_some(Message::Settings(SettingsMessage::RemoveDevice(
+            fingerprint,
+        )));
+        let label = Some(device.label());
+        col.push(if device.airgapped().is_some() {
+            modal::deletable_airgapped_signer_entry(
+                Some(format!("#{fingerprint}")),
+                label,
+                alias,
+                status,
+                show,
+                remove,
+            )
+        } else {
+            modal::deletable_device_entry(
+                Some(format!("#{fingerprint}")),
+                label,
+                alias,
+                status,
+                show,
+                !plugged,
+                remove,
+            )
+        })
+    });
+    // A plugged device holding no key of the wallet is not recorded, but shown.
+    let unrelated: Vec<_> = hws
+        .iter()
+        .filter_map(|hw| match hw {
+            HardwareWallet::Unsupported {
+                kind,
+                reason: UnsupportedReason::NotPartOfWallet(fingerprint),
+                ..
+            } => Some((fingerprint, kind)),
+            _ => None,
+        })
+        .collect();
+    let no_device = wallet.devices.is_empty() && unrelated.is_empty();
+    let entries = unrelated
+        .into_iter()
+        .fold(entries, |col, (fingerprint, kind)| {
+            col.push(modal::deletable_device_entry(
+                Some(format!("#{fingerprint}")),
+                Some(kind),
+                None::<String>,
+                DeviceStatus::Unrelated,
+                None,
+                false,
+                None,
+            ))
+        });
     let empty =
         no_device.then(|| new::caption(t!("settings-devices-empty")).style(theme::text::secondary));
     // As wide as the entries, without their remove button.
@@ -96,20 +145,37 @@ pub fn devices_settings<'a>(
 }
 
 /// What the wallet knows about a device.
-pub fn device_details_modal<'a>(
-    device: &'a AirgappedDevice,
-    wallet: &'a Wallet,
-) -> Element<'a, Message> {
+pub fn device_details_modal<'a>(device: &'a Device, wallet: &'a Wallet) -> Element<'a, Message> {
     let fingerprint = device.fingerprint;
     let alias = wallet
         .keys_aliases
         .get(&fingerprint)
         .or(device.alias.as_ref());
-    let title = alias.cloned().unwrap_or_else(|| device.model.clone());
+    let title = alias.cloned().unwrap_or_else(|| device.label().to_owned());
     let yes_no = |yes: bool| new::b4(if yes { t!("btn-yes") } else { t!("btn-no") });
-    let registered = device.registration(&wallet.descriptor_checksum).is_some();
+    let connection = if device.airgapped().is_some() {
+        t!("settings-device-qr")
+    } else {
+        t!("settings-device-usb")
+    };
+    let registered = match device.airgapped() {
+        Some(airgapped) => airgapped
+            .registration(&wallet.descriptor_checksum)
+            .is_some(),
+        None => wallet
+            .hardware_wallets
+            .iter()
+            .any(|hw| hw.fingerprint == fingerprint),
+    };
     let model = (!device.model.is_empty())
         .then(|| setting_row(t!("settings-device-model"), None, new::b4(&device.model)));
+    let version = (!device.version.is_empty()).then(|| {
+        setting_row(
+            t!("settings-device-version"),
+            None,
+            new::b4(&device.version),
+        )
+    });
     let content = column![
         setting_row(
             t!("settings-device-fingerprint"),
@@ -118,6 +184,8 @@ pub fn device_details_modal<'a>(
         ),
         setting_row(t!("settings-device-vendor"), None, new::b4(&device.vendor)),
         model,
+        version,
+        setting_row(t!("settings-device-connection"), None, new::b4(connection)),
         setting_row(t!("settings-device-registered"), None, yes_no(registered)),
     ]
     .spacing(VSpacing::M)

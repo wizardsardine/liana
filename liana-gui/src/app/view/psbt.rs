@@ -30,7 +30,6 @@ use liana_ui::{
 };
 
 use crate::{
-    airgap::device::AirgappedDevice,
     app::{
         cache::Cache,
         error::Error,
@@ -45,6 +44,7 @@ use crate::{
         },
     },
     daemon::model::{Coin, SpendTx},
+    device::{self, Device},
     hw::HardwareWallet,
     t,
     view::hw::{device_list_entry, HwRowMode},
@@ -367,7 +367,7 @@ fn change_view<'a>(
 pub fn sign_action<'a>(
     warning: Option<&Error>,
     hws: &'a [HardwareWallet],
-    airgapped_signers: &'a [AirgappedDevice],
+    devices: &'a [Device],
     keys_aliases: &'a HashMap<Fingerprint, String>,
     descriptor: &LianaDescriptor,
     signer: Option<Fingerprint>,
@@ -378,6 +378,9 @@ pub fn sign_action<'a>(
     options_open: bool,
 ) -> Element<'a, Message> {
     let title = t!("psbt-select-signing-device");
+    let airgapped_signers: Vec<&Device> = device::unplugged(devices, hws)
+        .filter(|device| device.airgapped().is_some())
+        .collect();
 
     let mut signers: Vec<Element<'a, Message>> = if hws.is_empty() && airgapped_signers.is_empty() {
         vec![modal::modal_no_devices_placeholder()]
@@ -418,7 +421,7 @@ pub fn sign_action<'a>(
         };
         signers.push(modal::airgapped_signer_entry(
             Some(format!("#{fingerprint}")),
-            Some(&airgapped_signer.model),
+            Some(airgapped_signer.label()),
             keys_aliases
                 .get(&fingerprint)
                 .or(airgapped_signer.alias.as_ref()),

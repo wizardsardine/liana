@@ -17,7 +17,7 @@ use liana_ui::{
 
 use crate::{
     airgap::{
-        device::{get_descriptor_keys, save_device, AirgappedDevice, Answer, Registration, Signer},
+        device::{get_descriptor_keys, Answer, Registration, Signer},
         error::Error as AirgapError,
     },
     app::{
@@ -33,10 +33,11 @@ use crate::{
             State,
         },
         view,
-        wallet::Wallet,
+        wallet::{Wallet, WalletChange},
         Config,
     },
     daemon::{Daemon, DaemonBackend},
+    device::{save_seen_device, Device},
     dir::LianaDirectory,
     export::{ImportExportMessage, ImportExportType},
     hw::{HardwareWallet, HardwareWalletConfig, HardwareWallets},
@@ -171,6 +172,14 @@ impl State for WalletSettingsState {
                     Task::none()
                 }
             }
+            Message::DevicesRecorded(wallet) => {
+                self.wallet = wallet.clone();
+                if let Modal::RegisterWallet(modal) = &mut self.modal {
+                    modal.update(daemon, cache, Message::DevicesRecorded(wallet))
+                } else {
+                    Task::none()
+                }
+            }
             Message::View(view::Message::Settings(view::SettingsMessage::WalletAliasEdited(
                 alias,
             ))) => {
@@ -221,7 +230,7 @@ impl State for WalletSettingsState {
                             .collect(),
                         daemon,
                     ),
-                    Message::WalletUpdated,
+                    Message::WalletChanged,
                 )
             }
             Message::View(view::Message::Close) => {
@@ -251,7 +260,7 @@ impl State for WalletSettingsState {
                         aliases.into_iter().map(|(fg, ks)| (fg, ks.name)).collect(),
                         daemon,
                     ),
-                    Message::WalletUpdated,
+                    Message::WalletChanged,
                 )
             }
             Message::View(view::Message::ImportExport(ImportExportMessage::Close)) => {
@@ -283,7 +292,7 @@ impl State for WalletSettingsState {
                     self.wallet.clone(),
                     privacy_mode,
                 ),
-                Message::WalletUpdated,
+                Message::WalletChanged,
             ),
             Message::View(view::Message::Settings(
                 view::SettingsMessage::ExportEncryptedDescriptor,
@@ -344,12 +353,12 @@ pub struct RegisterWalletModal<S = LianaSettings> {
     settings: PhantomData<fn() -> S>,
 }
 
-pub enum AirgappedSignerStore {
+pub enum DeviceStore {
     SettingsFile(LianaDirectory, Network),
     Backend(Arc<dyn Daemon + Sync + Send>),
 }
 
-impl AirgappedSignerStore {
+impl DeviceStore {
     /// The backend settings when they hold the devices, else the settings file.
     pub fn new(
         backend: bool,
@@ -358,9 +367,9 @@ impl AirgappedSignerStore {
         network: Network,
     ) -> Self {
         if backend {
-            AirgappedSignerStore::Backend(daemon)
+            DeviceStore::Backend(daemon)
         } else {
-            AirgappedSignerStore::SettingsFile(data_dir, network)
+            DeviceStore::SettingsFile(data_dir, network)
         }
     }
 }
@@ -390,12 +399,8 @@ impl<S: SettingsTrait> RegisterWalletModal<S> {
         self
     }
 
-    fn signer_store(
-        &self,
-        daemon: Arc<dyn Daemon + Sync + Send>,
-        network: Network,
-    ) -> AirgappedSignerStore {
-        AirgappedSignerStore::new(self.backend_signers, self.data_dir.clone(), daemon, network)
+    fn signer_store(&self, daemon: Arc<dyn Daemon + Sync + Send>, network: Network) -> DeviceStore {
+        DeviceStore::new(self.backend_signers, self.data_dir.clone(), daemon, network)
     }
 }
 
@@ -471,7 +476,7 @@ impl<S: SettingsTrait> RegisterWalletModal<S> {
                 signer,
                 self.wallet.clone(),
             ),
-            Message::WalletUpdated,
+            Message::WalletChanged,
         )
     }
 
@@ -507,7 +512,7 @@ impl<S: SettingsTrait> RegisterWalletModal<S> {
                                     registration,
                                     self.wallet.clone(),
                                 ),
-                                Message::WalletUpdated,
+                                Message::WalletChanged,
                             ),
                         ])
                     }
@@ -598,6 +603,10 @@ impl<S: SettingsTrait> RegisterWalletModal<S> {
                 }
                 Task::none()
             }
+            Message::DevicesRecorded(wallet) => {
+                self.wallet = wallet;
+                Task::none()
+            }
             Message::View(view::Message::Settings(
                 view::SettingsMessage::RegisterAirgappedSigner(fingerprint),
             )) => self.on_register_airgapped_signer(fingerprint, cache),
@@ -623,7 +632,7 @@ impl<S: SettingsTrait> RegisterWalletModal<S> {
                             self.wallet.clone(),
                             daemon,
                         ),
-                        Message::WalletUpdated,
+                        Message::WalletChanged,
                     )
                 } else {
                     Task::none()
@@ -641,7 +650,7 @@ pub async fn register_wallet(
     fingerprint: Fingerprint,
     wallet: Arc<Wallet>,
     daemon: Arc<dyn Daemon + Sync + Send>,
-) -> Result<Arc<Wallet>, Error> {
+) -> Result<WalletChange, Error> {
     let hmac = hw
         .register_wallet(
             wallet.descriptor_alias(),
@@ -683,23 +692,16 @@ pub async fn register_wallet(
             .await?;
         }
 
+        let change = WalletChange::HardwareWalletRegistered(Some(hw_cfg));
         let mut wallet = wallet.as_ref().clone();
-        if let Some(hw_config) = wallet
-            .hardware_wallets
-            .iter_mut()
-            .find(|cfg| cfg.kind == kind && cfg.fingerprint == fingerprint)
-        {
-            *hw_config = hw_cfg.clone();
-        } else {
-            wallet.hardware_wallets.push(hw_cfg)
-        }
+        wallet.apply(change.clone());
         daemon
             .update_wallet_metadata(None, &wallet.keys_aliases, &wallet.hardware_wallets)
             .await?;
-        return Ok(Arc::new(wallet));
+        return Ok(change);
     }
 
-    Ok(wallet)
+    Ok(WalletChange::HardwareWalletRegistered(None))
 }
 
 pub async fn save_privacy_mode(
@@ -707,8 +709,7 @@ pub async fn save_privacy_mode(
     network: Network,
     wallet: Arc<Wallet>,
     privacy_mode: bool,
-) -> Result<Arc<Wallet>, Error> {
-    let wallet = wallet.as_ref().clone().with_privacy_mode(privacy_mode);
+) -> Result<WalletChange, Error> {
     let wallet_id = wallet.id();
     update_settings_file(
         &data_dir.network_directory(network),
@@ -724,7 +725,7 @@ pub async fn save_privacy_mode(
         },
     )
     .await?;
-    Ok(Arc::new(wallet))
+    Ok(WalletChange::PrivacyMode(privacy_mode))
 }
 
 pub async fn update_aliases(
@@ -734,11 +735,8 @@ pub async fn update_aliases(
     wallet_alias: Option<String>,
     keys_aliases: Vec<(Fingerprint, String)>,
     daemon: Arc<dyn Daemon + Sync + Send>,
-) -> Result<Arc<Wallet>, Error> {
-    let mut wallet = wallet.as_ref().clone();
-
+) -> Result<WalletChange, Error> {
     if let Some(wallet_alias) = wallet_alias.as_ref() {
-        wallet = wallet.with_alias(Some(wallet_alias.clone()));
         let network_dir = data_dir.network_directory(network);
         let wallet_id = wallet.id();
         update_settings_file(&network_dir, |mut settings: LianaSettings| {
@@ -779,33 +777,39 @@ pub async fn update_aliases(
         .await?;
     }
 
-    wallet.keys_aliases = keys_aliases.into_iter().collect();
-
+    let keys_aliases = keys_aliases.into_iter().collect();
     daemon
-        .update_wallet_metadata(wallet_alias, &wallet.keys_aliases, &wallet.hardware_wallets)
+        .update_wallet_metadata(
+            wallet_alias.clone(),
+            &keys_aliases,
+            &wallet.hardware_wallets,
+        )
         .await?;
 
-    Ok(Arc::new(wallet))
+    Ok(WalletChange::Aliases {
+        wallet: wallet_alias,
+        keys: keys_aliases,
+    })
 }
 
 pub async fn record_airgapped_registration<S: SettingsTrait>(
-    store: AirgappedSignerStore,
+    store: DeviceStore,
     fingerprint: Fingerprint,
     registration: Registration,
     wallet: Arc<Wallet>,
-) -> Result<Arc<Wallet>, Error> {
-    let mut wallet = wallet.as_ref().clone();
+) -> Result<WalletChange, Error> {
     let registration = Registration {
         descriptor_checksum: Some(wallet.descriptor_checksum.clone()),
         ..registration
     };
     let mut saved = false;
-    write_airgapped_signers::<S>(store, |devices| {
-        if let Some(device) = devices
+    write_devices::<S>(store, |devices| {
+        if let Some(airgapped) = devices
             .iter_mut()
             .find(|device| device.fingerprint == fingerprint)
+            .and_then(|device| device.airgapped_mut())
         {
-            device.record(registration.clone());
+            airgapped.record(registration.clone());
             saved = true;
         }
     })
@@ -813,63 +817,63 @@ pub async fn record_airgapped_registration<S: SettingsTrait>(
     if !saved {
         return Err(AirgapError::NotSaved(fingerprint).into());
     }
-    if let Some(device) = wallet
-        .airgapped_signers
-        .iter_mut()
-        .find(|device| device.fingerprint == fingerprint)
-    {
-        device.record(registration);
-    }
-    Ok(Arc::new(wallet))
+    Ok(WalletChange::DeviceRegistered(fingerprint, registration))
 }
 
 pub async fn record_airgapped_signer<S: SettingsTrait>(
-    store: AirgappedSignerStore,
+    store: DeviceStore,
     signer: Signer,
     wallet: Arc<Wallet>,
-) -> Result<Arc<Wallet>, Error> {
-    let mut wallet = wallet.as_ref().clone();
-    let device = AirgappedDevice::new(
+) -> Result<WalletChange, Error> {
+    let device = Device::from_signer(
         &signer,
         wallet.keys_aliases.get(&signer.fingerprint).cloned(),
     );
-    save_device(&mut wallet.airgapped_signers, device.clone());
-    write_airgapped_signers::<S>(store, |devices| save_device(devices, device)).await?;
-    Ok(Arc::new(wallet))
+    write_devices::<S>(store, |devices| {
+        save_seen_device(devices, device.clone());
+    })
+    .await?;
+    Ok(WalletChange::DeviceSaved(device))
 }
 
 /// Forgets the device on every wallet.
-pub async fn remove_airgapped_signer<S: SettingsTrait>(
-    store: AirgappedSignerStore,
+pub async fn remove_device<S: SettingsTrait>(
+    store: DeviceStore,
     fingerprint: Fingerprint,
-    wallet: Arc<Wallet>,
-) -> Result<Arc<Wallet>, Error> {
-    let mut wallet = wallet.as_ref().clone();
-    wallet
-        .airgapped_signers
-        .retain(|signer| signer.fingerprint != fingerprint);
-    write_airgapped_signers::<S>(store, |devices| {
+) -> Result<WalletChange, Error> {
+    write_devices::<S>(store, |devices| {
         devices.retain(|device| device.fingerprint != fingerprint)
     })
     .await?;
-    Ok(Arc::new(wallet))
+    Ok(WalletChange::DeviceRemoved(fingerprint))
 }
 
-async fn write_airgapped_signers<S: SettingsTrait>(
-    store: AirgappedSignerStore,
-    update: impl FnOnce(&mut Vec<AirgappedDevice>),
+/// Records the devices just seen.
+pub async fn record_devices<S: SettingsTrait>(
+    store: DeviceStore,
+    seen: Vec<Device>,
+) -> Result<(), Error> {
+    write_devices::<S>(store, |devices| {
+        for device in seen {
+            save_seen_device(devices, device);
+        }
+    })
+    .await
+}
+
+async fn write_devices<S: SettingsTrait>(
+    store: DeviceStore,
+    update: impl FnOnce(&mut Vec<Device>),
 ) -> Result<(), Error> {
     let updater = |mut settings: S| {
-        update(settings.airgapped_signers_mut());
+        update(settings.devices_mut());
         settings
     };
     match store {
-        AirgappedSignerStore::SettingsFile(data_dir, network) => {
+        DeviceStore::SettingsFile(data_dir, network) => {
             update_settings_file(&data_dir.network_directory(network), updater).await?
         }
-        AirgappedSignerStore::Backend(daemon) => {
-            update_remote_settings(daemon.as_ref(), updater).await?
-        }
+        DeviceStore::Backend(daemon) => update_remote_settings(daemon.as_ref(), updater).await?,
     }
     Ok(())
 }
@@ -878,7 +882,8 @@ async fn write_airgapped_signers<S: SettingsTrait>(
 mod tests {
     use std::{str::FromStr, sync::Arc};
 
-    use bip377::ll::response::{Capabilities, FirmwareVersion, ReleaseFlag};
+    use async_hwi::DeviceKind;
+    use bip377::ll::response::Capabilities;
     use liana::{
         descriptors::LianaDescriptor,
         miniscript::bitcoin::{bip32::Fingerprint, Network},
@@ -886,71 +891,193 @@ mod tests {
     };
 
     use crate::{
-        airgap::device::{AirgappedDevice, Registration},
+        airgap::device::Registration,
         app::{
+            cache::Cache,
+            message::Message,
             settings::{LianaSettings, SETTINGS_FILE_NAME},
-            state::settings::wallet::{remove_airgapped_signer, AirgappedSignerStore},
+            state::{
+                settings::wallet::{
+                    record_airgapped_registration, remove_device, DeviceStore, Modal,
+                    WalletSettingsState,
+                },
+                State,
+            },
+            view,
             wallet::Wallet,
+            Config,
         },
+        daemon::client::Lianad,
+        device::{Airgapped, Device, DeviceType},
         dir::LianaDirectory,
+        utils::mock::Daemon,
     };
 
     const DESCRIPTOR: &str =
         include_str!("../../../../test_assets/airgap/multisig-testnet.descriptor");
 
-    #[tokio::test]
-    async fn removing_a_device_forgets_it_on_every_wallet() {
+    #[test]
+    fn the_register_modal_reopens_with_the_signer_added_from_it() {
+        let tmp_dir = TempDir::new();
+        let data_dir = LianaDirectory::new(tmp_dir.path().to_path_buf());
+        let cache = Cache::default();
+        let daemon = Arc::new(Lianad::new(Daemon::new(Vec::new()).run()));
+        let wallet = Wallet::new(LianaDescriptor::from_str(DESCRIPTOR.trim()).unwrap());
+        let fingerprint = Fingerprint::from_str("9f141cf0").unwrap();
+        let added = wallet
+            .clone()
+            .with_devices(&[qr_device(fingerprint, &[&wallet.descriptor_checksum])]);
+        let mut state =
+            WalletSettingsState::new(data_dir, Arc::new(wallet), Arc::new(Config::new(false)));
+        let register = || {
+            Message::View(view::Message::Settings(
+                view::SettingsMessage::RegisterWallet,
+            ))
+        };
+
+        let _ = state.update(daemon.clone(), &cache, register());
+        let _ = state.update(
+            daemon.clone(),
+            &cache,
+            Message::WalletUpdated(Ok(Arc::new(added))),
+        );
+        assert!(state.wallet.airgapped_signer(fingerprint).is_some());
+        let _ = state.update(daemon.clone(), &cache, Message::View(view::Message::Close));
+        let _ = state.update(daemon, &cache, register());
+
+        let Modal::RegisterWallet(modal) = &state.modal else {
+            panic!("the register modal is not open");
+        };
+        assert!(modal.wallet.airgapped_signer(fingerprint).is_some());
+    }
+
+    fn qr_device(fingerprint: Fingerprint, checksums: &[&str]) -> Device {
+        Device {
+            device_type: DeviceType::Airgapped(Airgapped {
+                capabilities: Capabilities(Capabilities::BIP380_DESCRIPTORS),
+                registrations: checksums
+                    .iter()
+                    .map(|checksum| Registration {
+                        descriptor_checksum: Some((*checksum).to_owned()),
+                        stored: Some(true),
+                        proof: None,
+                    })
+                    .collect(),
+            }),
+            ..Device::from_usb(DeviceKind::Jade, fingerprint, None)
+        }
+    }
+
+    async fn forget(
+        stored: Vec<Device>,
+        wallet: Wallet,
+        fingerprint: Fingerprint,
+    ) -> (Wallet, Vec<Device>) {
         let tmp_dir = TempDir::new();
         let data_dir = LianaDirectory::new(tmp_dir.path().to_path_buf());
         let network = Network::Testnet;
         let network_dir = data_dir.network_directory(network);
         network_dir.init().unwrap();
-
-        let wallet = Wallet::new(LianaDescriptor::from_str(DESCRIPTOR.trim()).unwrap());
-        let fingerprint = Fingerprint::from_str("9f141cf0").unwrap();
-        let mut device = AirgappedDevice {
-            fingerprint,
-            alias: None,
-            vendor: "Vendor".to_owned(),
-            model: "Model".to_owned(),
-            version: FirmwareVersion {
-                major: 1,
-                minor: 0,
-                patch: 0,
-                flag: ReleaseFlag::Stable,
-            },
-            capabilities: Capabilities(Capabilities::BIP380_DESCRIPTORS),
-            registrations: Vec::new(),
-        };
-        device.record(Registration {
-            descriptor_checksum: Some(wallet.descriptor_checksum.clone()),
-            stored: Some(true),
-            proof: None,
-        });
-        device.record(Registration {
-            descriptor_checksum: Some("another".to_owned()),
-            stored: Some(true),
-            proof: Some(vec![1; 32]),
-        });
-        let mut other = device.clone();
-        other.fingerprint = Fingerprint::from_str("00000001").unwrap();
+        let path = network_dir.path().join(SETTINGS_FILE_NAME);
         let settings = LianaSettings {
             wallets: Vec::new(),
-            airgapped_signers: vec![device.clone(), other.clone()],
+            devices: stored,
         };
-        let path = network_dir.path().join(SETTINGS_FILE_NAME);
         std::fs::write(&path, serde_json::to_vec(&settings).unwrap()).unwrap();
+        let mut wallet = wallet;
+        wallet.apply(
+            remove_device::<LianaSettings>(
+                DeviceStore::SettingsFile(data_dir, network),
+                fingerprint,
+            )
+            .await
+            .unwrap(),
+        );
+        let stored = std::fs::read(&path)
+            .map(|content| {
+                serde_json::from_slice::<LianaSettings>(&content)
+                    .unwrap()
+                    .devices
+            })
+            .unwrap_or_default();
+        (wallet, stored)
+    }
 
-        let wallet = wallet.with_airgapped_signers(&[device]);
-        let wallet = remove_airgapped_signer::<LianaSettings>(
-            AirgappedSignerStore::SettingsFile(data_dir, network),
-            fingerprint,
-            Arc::new(wallet),
+    #[tokio::test]
+    async fn a_registration_keeps_the_devices_recorded_meanwhile() {
+        let tmp_dir = TempDir::new();
+        let data_dir = LianaDirectory::new(tmp_dir.path().to_path_buf());
+        let network = Network::Testnet;
+        let network_dir = data_dir.network_directory(network);
+        network_dir.init().unwrap();
+        let wallet = Wallet::new(LianaDescriptor::from_str(DESCRIPTOR.trim()).unwrap());
+        let fingerprint = Fingerprint::from_str("9f141cf0").unwrap();
+        let signer = qr_device(fingerprint, &[]);
+        std::fs::write(
+            network_dir.path().join(SETTINGS_FILE_NAME),
+            serde_json::to_vec(&LianaSettings {
+                wallets: Vec::new(),
+                devices: vec![signer.clone()],
+            })
+            .unwrap(),
         )
-        .await
         .unwrap();
-        assert!(wallet.airgapped_signers.is_empty());
-        let stored: LianaSettings = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-        assert_eq!(stored.airgapped_signers, vec![other]);
+        let wallet = wallet.with_devices(&[signer]);
+
+        let task = record_airgapped_registration::<LianaSettings>(
+            DeviceStore::SettingsFile(data_dir, network),
+            fingerprint,
+            Registration {
+                descriptor_checksum: None,
+                stored: Some(true),
+                proof: None,
+            },
+            Arc::new(wallet.clone()),
+        );
+        let mut current = wallet;
+        let ledger = Device::from_usb(
+            DeviceKind::Ledger,
+            Fingerprint::from_str("daba2d5f").unwrap(),
+            None,
+        );
+        assert!(current.record_seen_devices(std::slice::from_ref(&ledger)));
+        current.apply(task.await.unwrap());
+
+        assert!(current.devices.contains(&ledger));
+        assert!(current
+            .airgapped_signer(fingerprint)
+            .unwrap()
+            .registration(&current.descriptor_checksum)
+            .is_some());
+    }
+
+    #[tokio::test]
+    async fn removing_a_device_forgets_it_on_every_wallet() {
+        let wallet = Wallet::new(LianaDescriptor::from_str(DESCRIPTOR.trim()).unwrap());
+        let fingerprint = Fingerprint::from_str("9f141cf0").unwrap();
+        let device = qr_device(fingerprint, &[&wallet.descriptor_checksum, "another"]);
+        let other = qr_device(Fingerprint::from_str("00000001").unwrap(), &["another"]);
+        let wallet = wallet.with_devices(std::slice::from_ref(&device));
+
+        let (wallet, stored) = forget(vec![device, other.clone()], wallet, fingerprint).await;
+        assert!(wallet.devices.is_empty());
+        assert_eq!(stored, vec![other]);
+    }
+
+    #[tokio::test]
+    async fn removing_a_device_seen_over_usb_and_qr_forgets_its_record() {
+        let wallet = Wallet::new(LianaDescriptor::from_str(DESCRIPTOR.trim()).unwrap());
+        let fingerprint = Fingerprint::from_str("9f141cf0").unwrap();
+        let mut devices = vec![Device::from_usb(DeviceKind::Jade, fingerprint, None)];
+        crate::device::save_seen_device(
+            &mut devices,
+            qr_device(fingerprint, &[&wallet.descriptor_checksum]),
+        );
+        assert!(devices[0].airgapped().is_some());
+        let wallet = wallet.with_devices(&devices);
+
+        let (wallet, stored) = forget(devices, wallet, fingerprint).await;
+        assert!(wallet.devices.is_empty());
+        assert!(stored.is_empty());
     }
 }

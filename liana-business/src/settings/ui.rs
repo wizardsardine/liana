@@ -17,7 +17,7 @@ use liana_gui::{
             State,
         },
         view,
-        wallet::Wallet,
+        wallet::{Wallet, WalletChange},
         Config,
     },
     daemon::{Daemon, DaemonBackend},
@@ -142,7 +142,6 @@ impl BusinessSettingsUI {
     }
 
     fn save_fiat_setting(&self, daemon: Arc<dyn Daemon + Sync + Send>) -> Task<Message> {
-        let wallet = self.wallet.clone();
         let setting = self.fiat_setting.clone();
 
         // Convert PriceSetting to backend FiatCurrency
@@ -167,13 +166,10 @@ impl BusinessSettingsUI {
                     .update_wallet_settings(fiat_currency)
                     .await
                     .map_err(|e| SettingsError::Unexpected(e.to_string()))?;
-                // Return updated wallet with new fiat setting
-                let mut w = wallet.as_ref().clone();
-                w = w.with_fiat_price_setting(Some(setting));
-                Ok::<_, SettingsError>(Arc::new(w))
+                Ok::<_, SettingsError>(WalletChange::FiatPriceSetting(setting))
             },
-            |res: Result<Arc<Wallet>, SettingsError>| {
-                Message::WalletUpdated(res.map_err(Into::into))
+            |res: Result<WalletChange, SettingsError>| {
+                Message::WalletChanged(res.map_err(Into::into))
             },
         )
     }
@@ -237,8 +233,12 @@ impl State for BusinessSettingsUI {
         match message {
             Message::View(view::Message::Settings(view::SettingsMessage::DevicesSection)) => {
                 self.devices = Some(
-                    DevicesSettingsState::new(self.data_dir.clone(), self.wallet.clone())
-                        .with_backend_signers(),
+                    DevicesSettingsState::new(
+                        self.data_dir.clone(),
+                        self.wallet.clone(),
+                        cache.network,
+                    )
+                    .with_backend_signers(),
                 );
                 Task::none()
             }
@@ -332,6 +332,16 @@ impl State for BusinessSettingsUI {
                     self.fiat_setting = wallet_fiat_setting_or_default(wallet);
                     self.wallet = wallet.clone();
                 }
+                if let Some(modal) = &mut self.register_modal {
+                    modal.update(daemon, cache, message)
+                } else if let Some(devices) = &mut self.devices {
+                    devices.update(daemon, cache, message)
+                } else {
+                    Task::none()
+                }
+            }
+            Message::DevicesRecorded(ref wallet) => {
+                self.wallet = wallet.clone();
                 if let Some(modal) = &mut self.register_modal {
                     modal.update(daemon, cache, message)
                 } else if let Some(devices) = &mut self.devices {

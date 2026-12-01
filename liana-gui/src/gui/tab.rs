@@ -724,9 +724,9 @@ pub fn create_app_with_remote_backend(
                 .with_key_aliases(aliases)
                 .with_provider_keys(provider_keys)
                 .with_hardware_wallets(hws)
-                .with_airgapped_signers(
+                .with_devices(
                     &LianaSettings::from_file(&network_directory)
-                        .map(|settings| settings.airgapped_signers)
+                        .map(|settings| settings.devices)
                         .unwrap_or_default(),
                 )
                 .with_remote_backend_auth(
