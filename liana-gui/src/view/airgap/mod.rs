@@ -13,7 +13,7 @@ use liana_ui::{
     component::{
         address, button,
         modal::{modal_view, ModalWidth},
-        notification, pick_list, qr,
+        notification, pick_list, qr, scrollable,
         text::new::{b5_medium, caption},
     },
     icon,
@@ -37,6 +37,15 @@ pub fn modal<M: Clone + 'static>(
     modal: &AirgapModal,
     to_message: impl Fn(Message) -> M + Clone + 'static,
 ) -> Element<'_, M> {
+    modal_with_header(modal, to_message, None)
+}
+
+/// The modal with an element shown above its content.
+pub fn modal_with_header<'a, M: Clone + 'static>(
+    modal: &'a AirgapModal,
+    to_message: impl Fn(Message) -> M + Clone + 'static,
+    header: Option<Element<'a, M>>,
+) -> Element<'a, M> {
     if modal.enlarged && modal.phase == Phase::ShowRequest {
         return mouse_area(animation::animation(
             &modal.animation,
@@ -95,7 +104,7 @@ pub fn modal<M: Clone + 'static>(
         Phase::Scanning => scanning_view(modal, to_message.clone()),
         Phase::CameraRefused | Phase::Done => Space::fill_width().into(),
     };
-    let content = column![warning, body]
+    let content = column![header, warning, body]
         .spacing(VSpacing::L)
         .width(Length::Fill);
     modal_view(
@@ -103,7 +112,7 @@ pub fn modal<M: Clone + 'static>(
         None,
         Some(to_message(Message::Cancel)),
         MODAL_WIDTH,
-        content,
+        scrollable::vertical(content),
     )
 }
 

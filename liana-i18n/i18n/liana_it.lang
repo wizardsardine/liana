@@ -2283,6 +2283,10 @@ receive-specter-diy-tooltip
 
 receive-verify-address => "Verify address" => "Verifica indirizzo"
 
+receive-verify-address-qr => "Address QR code" => NONE
+
+receive-verify-request => "Verification request" => NONE
+
 recovery-coins-total
 => "{ $count ->\n    [one] Can recover 1 coin totalling\n   *[other] Can recover {$count} coins totalling\n}"
 => "{ $count ->\n    [one] Può recuperare 1 moneta per un totale di\n   *[other] Può recuperare {$count} monete per un totale di\n}";;

@@ -99,6 +99,11 @@ impl Device {
         }
     }
 
+    /// Specter devices read the address QR code.
+    pub fn reads_address_qr(&self) -> bool {
+        self.vendor == "Specter"
+    }
+
     pub fn airgapped(&self) -> Option<&Airgapped> {
         match &self.device_type {
             DeviceType::Airgapped(airgapped) => Some(airgapped),

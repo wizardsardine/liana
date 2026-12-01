@@ -1,8 +1,8 @@
 use std::collections::{HashMap, HashSet};
 
 use iced::{
-    widget::{row, Space},
-    Length,
+    widget::{column, row, Space},
+    Alignment, Length,
 };
 
 use liana::miniscript::bitcoin::{
@@ -13,12 +13,14 @@ use liana::miniscript::bitcoin::{
 use liana_ui::{
     component::{
         button::btn_show_qr_section,
+        checkbox::{toggler_button, TogglerSize},
         form, label,
         list::DeviceStatus,
         modal::{self, modal_no_devices_placeholder, optional_section},
         panels::receive,
-        text::text,
+        text::{new::caption, text},
     },
+    spacing::{HSpacing, VSpacing},
     widget::*,
 };
 
@@ -40,7 +42,7 @@ use crate::{
 pub fn verify_address_modal<'a>(
     warning: Option<&Error>,
     hws: &'a [HardwareWallet],
-    devices: &'a [Device],
+    devices: Vec<&'a Device>,
     keys_aliases: &'a HashMap<Fingerprint, String>,
     chosen_hws: &HashSet<Fingerprint>,
     verified: &HashSet<Fingerprint>,
@@ -48,20 +50,16 @@ pub fn verify_address_modal<'a>(
     derivation_index: ChildNumber,
     qr_section_open: bool,
 ) -> Element<'a, Message> {
-    let airgapped_signers: Vec<&Device> = devices
-        .iter()
-        .filter(|device| device.airgapped().is_some())
-        .collect();
-    let mut devices = Column::new().spacing(10);
-    if hws.is_empty() && airgapped_signers.is_empty() {
-        devices = devices.push(row![
+    let mut entries = Column::new().spacing(10);
+    if hws.is_empty() && devices.is_empty() {
+        entries = entries.push(row![
             Space::fill_width(),
             modal_no_devices_placeholder(),
             Space::fill_width()
         ]);
     } else {
         for (i, hw) in hws.iter().enumerate() {
-            devices = devices.push(hw::hw_list_view_verify_address(
+            entries = entries.push(hw::hw_list_view_verify_address(
                 i,
                 hw,
                 if let HardwareWallet::Supported { fingerprint, .. } = hw {
@@ -72,30 +70,30 @@ pub fn verify_address_modal<'a>(
             ));
         }
     }
-    for signer in airgapped_signers {
-        let fingerprint = signer.fingerprint;
+    for device in devices {
+        let fingerprint = device.fingerprint;
         let status = if verified.contains(&fingerprint) {
             DeviceStatus::Selected
         } else {
             DeviceStatus::None
         };
-        devices = devices.push(modal::airgapped_signer_entry(
+        entries = entries.push(modal::airgapped_signer_entry(
             Some(format!("#{fingerprint}")),
-            Some(&signer.model),
-            keys_aliases.get(&fingerprint).or(signer.alias.as_ref()),
+            Some(device.label()),
+            keys_aliases.get(&fingerprint).or(device.alias.as_ref()),
             status,
-            Some(Message::VerifyAirgappedSigner(fingerprint)),
+            Some(Message::VerifyOnDevice(fingerprint)),
         ));
     }
 
-    devices = devices.push(optional_section(
+    entries = entries.push(optional_section(
         qr_section_open,
         t!("common-other-options"),
         || Message::ShowQrOptSection(true),
         || Message::ShowQrOptSection(false),
     ));
     if qr_section_open {
-        devices = devices.push(btn_show_qr_section(
+        entries = entries.push(btn_show_qr_section(
             Some(t!("receive-specter-diy-tooltip")),
             Some(Message::ShowAddressQrCode(AddressQrSource::WithIndex(
                 address.clone(),
@@ -112,7 +110,7 @@ pub fn verify_address_modal<'a>(
             Message::Clipboard(address.to_string()),
         ))
         .push(text(t!("receive-select-device")).width(Length::Fill))
-        .push(devices)
+        .push(entries)
         .spacing(20)
         .width(Length::Fill);
     modal::modal_view(
@@ -120,6 +118,32 @@ pub fn verify_address_modal<'a>(
         None,
         Some(Message::Close),
         modal::ModalWidth::XXL,
+        content,
+    )
+}
+
+/// Switches the check on a device between a verification request and the address QR code.
+pub fn address_qr_toggle<'a>(address_qr: bool) -> Element<'a, Message> {
+    let request = caption(t!("receive-verify-request"));
+    let toggler = toggler_button(address_qr, TogglerSize::Normal, Message::ToggleAddressQr);
+    let qr = caption(t!("receive-verify-address-qr"));
+    let toggle = row![request, toggler, qr]
+        .spacing(HSpacing::M)
+        .align_y(Alignment::Center);
+    Container::new(toggle).center_x(Length::Fill).into()
+}
+
+/// The address QR code with its index, for the devices that read it.
+pub fn address_qr_check_modal<'a>(uri: &str, address: &'a str) -> Element<'a, Message> {
+    let qr = receive::modal::qr_display(uri, address);
+    let content = column![address_qr_toggle(true), qr]
+        .spacing(VSpacing::L)
+        .width(Length::Fill);
+    modal::modal_view(
+        Some(t!("airgap-verify-address-title")),
+        None,
+        Some(Message::CloseDeviceCheck),
+        modal::ModalWidth::XL,
         content,
     )
 }

@@ -1691,6 +1691,10 @@ receive-specter-diy-tooltip => "For Specter DIY devices"
 
 receive-verify-address => "Verify address"
 
+receive-verify-address-qr => "Address QR code"
+
+receive-verify-request => "Verification request"
+
 recovery-coins-total
 => "{ $count ->\n    [one] Can recover 1 coin totalling\n   *[other] Can recover {$count} coins totalling\n}";;
 
