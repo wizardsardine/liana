@@ -26,6 +26,7 @@ pub enum XpubInputSource {
         kind: String,
         fingerprint: String,
         version: Option<String>,
+        record: Option<Device>,
     },
     /// Scanned from a QR signing device
     Airgapped(Device),
