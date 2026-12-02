@@ -370,6 +370,9 @@ Xpub View:
                         - Account picker (changing triggers re-fetch)
                         - Error display with Retry button
                         - Save button (enabled when valid xpub)
+                        - On save, the device goes to the top-level `devices`
+                          of the user's settings blob with the key's alias,
+                          as for a QR signing device below
 
 QR signing device:
     [XpubSelectScanAirgapped] → liana-gui AirgapModal (State.modal), in place of
