@@ -1752,15 +1752,14 @@ impl State {
                     if dev.fingerprint() == Some(fingerprint) {
                         let kind = format!("{:?}", dev.kind());
                         let version = match dev {
-                            async_hwi::service::SigningDevice::Supported(s) => {
-                                s.version().map(|v| v.to_string())
-                            }
+                            async_hwi::service::SigningDevice::Supported(s) => s.version().cloned(),
                             async_hwi::service::SigningDevice::Unsupported { version, .. } => {
-                                version.clone().map(|v| v.to_string())
+                                version.clone()
                             }
                             _ => None,
                         };
-                        Some((kind, version))
+                        let record = Device::from_usb(*dev.kind(), fingerprint, version.as_ref());
+                        Some((kind, version.map(|v| v.to_string()), record))
                     } else {
                         None
                     }
@@ -1769,9 +1768,9 @@ impl State {
                 // Log xpub fetch source info
                 debug!(
                     source = "device",
-                    device_kind = device_info.as_ref().map(|(k, _)| k.as_str()).unwrap_or("Unknown"),
+                    device_kind = device_info.as_ref().map(|(k, _, _)| k.as_str()).unwrap_or("Unknown"),
                     device_fingerprint = %fingerprint,
-                    device_version = device_info.as_ref().and_then(|(_, v)| v.as_deref()).unwrap_or("Unknown"),
+                    device_version = device_info.as_ref().and_then(|(_, v, _)| v.as_deref()).unwrap_or("Unknown"),
                     derivation_path = %path,
                     "Fetched xpub from hardware device"
                 );
@@ -1790,13 +1789,15 @@ impl State {
                     });
                     modal.update_input(desc_xpub.to_string());
                     // Set source for audit
+                    let (kind, version, record) = match device_info {
+                        Some((kind, version, record)) => (kind, version, Some(record)),
+                        None => ("Unknown".to_string(), None, None),
+                    };
                     modal.input_source = Some(views::XpubInputSource::Device {
-                        kind: device_info
-                            .as_ref()
-                            .map(|(k, _): &(String, Option<String>)| k.clone())
-                            .unwrap_or_else(|| "Unknown".to_string()),
+                        kind,
                         fingerprint: fingerprint.to_string(),
-                        version: device_info.and_then(|(_, v)| v),
+                        version,
+                        record,
                     });
                 }
             }
@@ -2087,6 +2088,7 @@ impl State {
                                     kind,
                                     fingerprint: _,
                                     version,
+                                    record: _,
                                 }) => {
                                     // Parse device kind string to enum
                                     let dk = DeviceKind::from_str(kind).ok();
@@ -2137,7 +2139,15 @@ impl State {
                         self.backend.edit_xpub(wallet_id, Some(xpub_data), key_id);
                     }
 
-                    if let Some(views::XpubInputSource::Airgapped(device)) = &modal.input_source {
+                    let device = match &modal.input_source {
+                        Some(views::XpubInputSource::Airgapped(device)) => Some(device),
+                        Some(views::XpubInputSource::Device {
+                            record: Some(device),
+                            ..
+                        }) => Some(device),
+                        _ => None,
+                    };
+                    if let Some(device) = device {
                         let mut device = device.clone();
                         device.alias = self
                             .app
