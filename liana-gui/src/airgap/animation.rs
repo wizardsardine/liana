@@ -9,7 +9,7 @@ use bwk_qr::{
 use iced::{widget::image, Subscription};
 use liana_ui::{component::qr, theme};
 
-use crate::airgap::{display::QrSettings, error::Error};
+use crate::airgap::{camera::Flip, display::QrSettings, error::Error};
 
 pub struct AnimatedQr {
     payload: Vec<u8>,
@@ -63,6 +63,10 @@ impl AnimatedQr {
 
     pub fn set_frame_rate(&mut self, frame_rate: f32) {
         self.settings.frame_rate = frame_rate;
+    }
+
+    pub fn set_flip(&mut self, flip: Flip) {
+        self.settings.flip = flip;
     }
 
     pub fn set_brightness(&mut self, brightness: qr::Brightness) {
