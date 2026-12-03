@@ -804,7 +804,7 @@ mod test {
     use liana_ui::component::qr::Brightness;
 
     use crate::{
-        airgap::display::QrSettings,
+        airgap::{camera::Flip, display::QrSettings},
         app::settings::{KeySetting, LianaWalletSettings},
         device::{Device, DeviceType},
     };
@@ -991,6 +991,10 @@ mod test {
             density: QrDensity::High,
             frame_rate: 1.5,
             brightness: Brightness::new(60),
+            flip: Flip {
+                horizontal: true,
+                vertical: false,
+            },
         };
         GlobalSettings::update_airgap_display(&path, &display).unwrap();
         GlobalSettings::update_airgap_camera(&path, "Integrated Camera").unwrap();
