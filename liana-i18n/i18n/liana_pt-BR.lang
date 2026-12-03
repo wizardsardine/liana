@@ -2237,6 +2237,10 @@ qr-camera => "Camera" => NONE
 
 qr-density => "Density" => NONE
 
+qr-flip-horizontal => "Flip horizontally" => NONE
+
+qr-flip-vertical => "Flip vertically" => NONE
+
 qr-frame-rate => "Speed" => NONE
 
 qr-settings => "QR code settings" => NONE

@@ -1,8 +1,9 @@
 use std::{
     collections::VecDeque,
+    hash::{Hash, Hasher},
     pin::Pin,
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU8, Ordering},
         Arc, Mutex,
     },
     task::{Context, Poll, Waker},
@@ -22,6 +23,7 @@ use bwk_qr::{
 };
 use crossbeam::channel;
 use iced::{futures::Stream, widget::image, Subscription};
+use serde::{Deserialize, Serialize};
 
 const CAPTURE: Config = Config {
     min_fps: 24,
@@ -84,23 +86,103 @@ pub async fn request_camera_access() -> Result<Vec<CameraInfo>, CameraFailure> {
     Ok(cameras)
 }
 
+/// Flips the camera picture, for a camera that delivers it mirrored or upside down.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Flip {
+    pub horizontal: bool,
+    pub vertical: bool,
+}
+
+impl Flip {
+    pub fn apply(self, grey: Image) -> Image {
+        if !self.horizontal && !self.vertical {
+            return grey;
+        }
+        let last = grey.side().saturating_sub(1);
+        Image::from_fn(grey.side(), |x, y| {
+            let x = if self.horizontal { last - x } else { x };
+            let y = if self.vertical { last - y } else { y };
+            grey.pixel(x, y)
+        })
+    }
+}
+
+/// The flip the camera thread reads for each frame, so a change applies to the next one.
+#[derive(Debug, Clone, Default)]
+pub struct SharedFlip(Arc<AtomicU8>);
+
+impl SharedFlip {
+    const HORIZONTAL: u8 = 1;
+    const VERTICAL: u8 = 2;
+
+    pub fn new(flip: Flip) -> Self {
+        let shared = Self::default();
+        shared.set(flip);
+        shared
+    }
+
+    pub fn set(&self, flip: Flip) {
+        let mut bits = 0;
+        if flip.horizontal {
+            bits |= Self::HORIZONTAL;
+        }
+        if flip.vertical {
+            bits |= Self::VERTICAL;
+        }
+        self.0.store(bits, Ordering::Relaxed);
+    }
+
+    pub fn get(&self) -> Flip {
+        let bits = self.0.load(Ordering::Relaxed);
+        Flip {
+            horizontal: bits & Self::HORIZONTAL != 0,
+            vertical: bits & Self::VERTICAL != 0,
+        }
+    }
+}
+
+/// A scan of `camera`. Only the camera identifies it, so a flip change keeps the scan
+/// running.
+struct ScanTarget {
+    camera: CameraId,
+    flip: SharedFlip,
+}
+
+impl Hash for ScanTarget {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.camera.hash(state);
+    }
+}
+
 pub struct CameraScanner {
     camera: CameraId,
+    flip: SharedFlip,
     pub frame: Option<image::Handle>,
     pub progress: Option<Progress>,
 }
 
 impl CameraScanner {
-    pub fn new(camera: &CameraInfo) -> Self {
+    pub fn new(camera: &CameraInfo, flip: Flip) -> Self {
         Self {
             camera: camera.id.clone(),
+            flip: SharedFlip::new(flip),
             frame: None,
             progress: None,
         }
     }
 
     pub fn subscription(&self) -> Subscription<CameraEvent> {
-        Subscription::run_with(self.camera.clone(), scan)
+        Subscription::run_with(
+            ScanTarget {
+                camera: self.camera.clone(),
+                flip: self.flip.clone(),
+            },
+            scan,
+        )
+    }
+
+    pub fn set_flip(&self, flip: Flip) {
+        self.flip.set(flip);
     }
 
     pub fn update(&mut self, event: CameraEvent) -> Option<Result<Vec<u8>, CameraFailure>> {
@@ -118,7 +200,7 @@ impl CameraScanner {
 
 type SharedWaker = Arc<Mutex<Option<Waker>>>;
 
-fn scan(camera: &CameraId) -> CameraListener {
+fn scan(target: &ScanTarget) -> CameraListener {
     let (sender, receiver) = channel::unbounded();
     let waker = SharedWaker::default();
     let stop = Arc::new(AtomicBool::new(false));
@@ -127,11 +209,11 @@ fn scan(camera: &CameraId) -> CameraListener {
         waker: waker.clone(),
     };
     let failure = sender.clone();
-    let camera = camera.clone();
+    let (camera, flip) = (target.camera.clone(), target.flip.clone());
     let thread_stop = stop.clone();
     if let Err(error) = thread::Builder::new()
         .name("liana-qr-camera".to_owned())
-        .spawn(move || run_camera(&camera, &thread_stop, &sender))
+        .spawn(move || run_camera(&camera, &flip, &thread_stop, &sender))
     {
         failure.send(CameraEvent::Failure(CameraFailure::Capture(
             error.to_string(),
@@ -222,7 +304,7 @@ fn drop_duplicate_events(events: &mut VecDeque<CameraEvent>) {
     });
 }
 
-fn run_camera(id: &CameraId, stop: &AtomicBool, sender: &CameraSender) {
+fn run_camera(id: &CameraId, flip: &SharedFlip, stop: &AtomicBool, sender: &CameraSender) {
     let camera = match Camera::start(id, CAPTURE) {
         Ok(camera) => camera,
         Err(error) => return sender.send(CameraEvent::Failure(error.into())),
@@ -247,7 +329,7 @@ fn run_camera(id: &CameraId, stop: &AtomicBool, sender: &CameraSender) {
         let Some(frame) = camera.wait_frame(FRAME_WAIT) else {
             continue;
         };
-        let grey = frame.grey();
+        let grey = flip.get().apply(frame.grey());
         match decoder.process(&grey) {
             Ok(decoded) => {
                 if let Some(payload) = decoded.and_then(bytes) {
@@ -340,8 +422,8 @@ mod tests {
     use bwk_qr::image::Image;
 
     use crate::airgap::camera::{
-        draw_scan_guide, drop_duplicate_events, preview, CameraEvent, CameraFailure,
-        PREVIEW_MAX_SIDE,
+        draw_scan_guide, drop_duplicate_events, preview, CameraEvent, CameraFailure, Flip,
+        SharedFlip, PREVIEW_MAX_SIDE,
     };
 
     fn frame(side: u32) -> CameraEvent {
@@ -401,6 +483,44 @@ mod tests {
 
         let (side, _) = preview(&Image::from_fn(1080, |_, _| 0));
         assert!(side <= PREVIEW_MAX_SIDE);
+    }
+
+    #[test]
+    fn each_flip_turns_the_picture_on_its_axis() {
+        let grey = || Image::from_fn(2, |x, y| (y * 2 + x) as u8);
+        let pixels = |flip: Flip| flip.apply(grey()).data().to_vec();
+        assert_eq!(pixels(Flip::default()), [0, 1, 2, 3]);
+        let horizontal = Flip {
+            horizontal: true,
+            vertical: false,
+        };
+        assert_eq!(pixels(horizontal), [1, 0, 3, 2]);
+        let vertical = Flip {
+            horizontal: false,
+            vertical: true,
+        };
+        assert_eq!(pixels(vertical), [2, 3, 0, 1]);
+        let both = Flip {
+            horizontal: true,
+            vertical: true,
+        };
+        assert_eq!(pixels(both), [3, 2, 1, 0]);
+    }
+
+    #[test]
+    fn a_flip_set_during_a_scan_reaches_the_camera_thread() {
+        let scanner = SharedFlip::new(Flip::default());
+        let thread = scanner.clone();
+        for horizontal in [false, true] {
+            for vertical in [false, true] {
+                let flip = Flip {
+                    horizontal,
+                    vertical,
+                };
+                scanner.set(flip);
+                assert_eq!(thread.get(), flip);
+            }
+        }
     }
 
     #[test]

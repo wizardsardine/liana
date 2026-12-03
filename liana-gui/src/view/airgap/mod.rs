@@ -11,7 +11,7 @@ use iced::{
 };
 use liana_ui::{
     component::{
-        address, button,
+        address, button, checkbox,
         modal::{modal_view, ModalWidth},
         notification, pick_list, qr, scrollable,
         text::new::{b5_medium, caption},
@@ -24,7 +24,7 @@ use liana_ui::{
 };
 
 use crate::{
-    airgap::display::QrSettings,
+    airgap::{camera::Flip, display::QrSettings},
     app::state::airgap::{AirgapModal, Message, Phase},
     t,
 };
@@ -205,6 +205,18 @@ fn scanning_view<M: Clone + 'static>(
         .scanner
         .as_ref()
         .map(|scanner| camera::camera(scanner, MODAL_WIDTH));
+    let flip = modal.animation.settings().flip;
+    let flip_horizontal =
+        checkbox::labelled_checkbox(caption(t!("qr-flip-horizontal")), flip.horizontal, {
+            let to_message = to_message.clone();
+            move |horizontal| to_message(Message::Flip(Flip { horizontal, ..flip }))
+        });
+    let flip_vertical =
+        checkbox::labelled_checkbox(caption(t!("qr-flip-vertical")), flip.vertical, {
+            let to_message = to_message.clone();
+            move |vertical| to_message(Message::Flip(Flip { vertical, ..flip }))
+        });
+    let flips = row![flip_horizontal, flip_vertical].spacing(HSpacing::L);
     let listed = modal
         .cameras
         .as_ref()
@@ -223,7 +235,9 @@ fn scanning_view<M: Clone + 'static>(
             .align_x(Alignment::Center)
     });
     let settings_toggle = settings_toggle(modal, to_message.clone());
-    let settings = modal.settings_expanded.then_some(cameras).flatten();
+    let settings = modal
+        .settings_expanded
+        .then(|| column![flips, cameras].spacing(VSpacing::M));
     column![
         b5_medium(t!("airgap-point-camera")),
         scanner,
