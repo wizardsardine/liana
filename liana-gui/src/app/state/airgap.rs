@@ -14,7 +14,7 @@ use liana_ui::{component::qr, Variant};
 use crate::{
     airgap::{
         animation::AnimatedQr,
-        camera::{request_camera_access, CameraEvent, CameraFailure, CameraScanner},
+        camera::{request_camera_access, CameraEvent, CameraFailure, CameraScanner, Flip},
         device::{Answer, Exchange},
         error::Error,
     },
@@ -29,6 +29,7 @@ pub enum Message {
     Density(QrDensity),
     FrameRate(f32), // Frames per second.
     Brightness(qr::Brightness),
+    Flip(Flip),
     SaveSettings,
     Next,
     Scan,
@@ -125,6 +126,13 @@ impl AirgapModal {
             Message::Density(density) => self.animation.set_density(density),
             Message::FrameRate(frame_rate) => self.animation.set_frame_rate(frame_rate),
             Message::Brightness(brightness) => self.animation.set_brightness(brightness),
+            Message::Flip(flip) => {
+                self.animation.set_flip(flip);
+                if let Some(scanner) = &self.scanner {
+                    scanner.set_flip(flip);
+                }
+                self.save_settings();
+            }
             Message::SaveSettings => self.save_settings(),
             Message::Scan => self.start_scan(),
             Message::Cameras(cameras) => self.cameras = Some(cameras),
@@ -170,7 +178,8 @@ impl AirgapModal {
 
     fn start_scan(&mut self) {
         self.error = None;
-        match self.camera().map(CameraScanner::new) {
+        let flip = self.animation.settings().flip;
+        match self.camera().map(|camera| CameraScanner::new(camera, flip)) {
             Ok(scanner) => {
                 self.scanner = Some(scanner);
                 self.phase = Phase::Scanning;

@@ -4,6 +4,8 @@ use bwk_qr::config::{QrDensity, QrSize};
 use liana_ui::component::qr::Brightness;
 use serde::{Deserialize, Deserializer, Serialize};
 
+use crate::airgap::camera::Flip;
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct QrSettings {
     pub density: QrDensity,
@@ -11,6 +13,7 @@ pub struct QrSettings {
     pub frame_rate: f32, // Frames per second.
     #[serde(with = "percent")]
     pub brightness: Brightness,
+    pub flip: Flip,
 }
 
 impl QrSettings {
@@ -39,6 +42,7 @@ impl Default for QrSettings {
             density: QrDensity::Medium,
             frame_rate: 4.0,
             brightness: Brightness::default(),
+            flip: Flip::default(),
         }
     }
 }
@@ -79,11 +83,12 @@ mod tests {
     #[test]
     fn values_from_disk_are_brought_back_into_range() {
         let settings: QrSettings =
-            serde_json::from_str(r#"{"density":"highest","frame_rate":200,"brightness":0}"#)
+            serde_json::from_str(r#"{"density":"highest","frame_rate":200,"brightness":0,"flip":{"horizontal":false,"vertical":true}}"#)
                 .unwrap();
         assert_eq!(settings.density, QrDensity::Highest);
         assert_eq!(settings.frame_rate, *QrSettings::FRAME_RATES.end());
         assert_eq!(settings.brightness.percent(), Brightness::MIN);
+        assert!(!settings.flip.horizontal && settings.flip.vertical);
     }
 
     #[test]
