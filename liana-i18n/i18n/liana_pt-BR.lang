@@ -85,6 +85,8 @@ btn-broadcast => "Broadcast" => "Transmitir"
 
 btn-bump-fee => "Bump fee" => "Aumentar taxa"
 
+btn-buy => "Buy" => NONE
+
 btn-cancel => "Cancel" => "Cancelar"
 
 btn-cancel-transaction => "Cancel transaction" => "Cancelar transação"
@@ -190,6 +192,8 @@ btn-scan-response => "Scan the response" => NONE
 btn-see-more-details => "See more details" => "Ver mais detalhes"
 
 btn-select => "Select" => "Selecionar"
+
+btn-sell => "Sell" => NONE
 
 btn-send-for-approval => "Send for approval" => "Enviar para aprovação"
 
@@ -1118,6 +1122,12 @@ home-balance => "Balance" => "Saldo"
 home-checking-transactions
 => "Checking for new transactions"
 => "Verificando novas transações";;
+
+home-fund-wallet-description => "Receive bitcoin from a wallet or exchange you already use, or buy some from a partner." => NONE
+
+home-fund-wallet-title => "Fund your wallet" => NONE
+
+home-no-funds-to-sell => "No funds to sell" => NONE
 
 home-payment-history => "Payment history" => "Histórico de pagamentos"
 

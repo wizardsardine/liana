@@ -18,6 +18,7 @@ use std::{cell::Cell, sync::Arc, time::Instant};
 #[derive(Debug, Clone)]
 pub struct Cache {
     pub variant: liana_ui::Variant,
+    pub version: &'static str,
     pub datadir_path: LianaDirectory,
     pub network: Network,
     /// The `last_poll_timestamp` when starting the application.
@@ -34,6 +35,7 @@ impl std::default::Default for Cache {
     fn default() -> Self {
         Self {
             variant: liana_ui::Variant::Liana,
+            version: crate::VERSION,
             datadir_path: LianaDirectory::new(std::path::PathBuf::new()),
             network: Network::Bitcoin,
             last_poll_at_startup: None,

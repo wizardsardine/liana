@@ -73,6 +73,8 @@ btn-broadcast => "Broadcast"
 
 btn-bump-fee => "Bump fee"
 
+btn-buy => "Buy"
+
 btn-cancel => "Cancel"
 
 btn-cancel-transaction => "Cancel transaction"
@@ -174,6 +176,8 @@ btn-scan-response => "Scan the response"
 btn-see-more-details => "See more details"
 
 btn-select => "Select"
+
+btn-sell => "Sell"
 
 btn-send-for-approval => "Send for approval"
 
@@ -866,6 +870,12 @@ fiat-source-wizardsardine
 home-balance => "Balance"
 
 home-checking-transactions => "Checking for new transactions"
+
+home-fund-wallet-description => "Receive bitcoin from a wallet or exchange you already use, or buy some from a partner."
+
+home-fund-wallet-title => "Fund your wallet"
+
+home-no-funds-to-sell => "No funds to sell"
 
 home-payment-history => "Payment history"
 

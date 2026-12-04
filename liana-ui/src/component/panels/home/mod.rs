@@ -14,7 +14,10 @@ use crate::{
         amount::{
             amount_with_fiat, amount_with_font, amount_with_font_blink, AmountSize, FiatAmount,
         },
-        button::{btn_dismiss, btn_go_to_rescan, btn_reset_timelock},
+        button::{
+            btn_buy, btn_dismiss, btn_go_to_rescan, btn_reset_timelock, btn_secondary, btn_sell,
+            BtnWidth,
+        },
         card::{self, warning},
         spinner,
         text::{
@@ -22,7 +25,9 @@ use crate::{
             text, TextSpec,
         },
     },
-    icon, theme,
+    icon,
+    spacing::{HSpacing, VSpacing},
+    theme,
     widget::{Container, Element, SpaceExt},
 };
 
@@ -60,6 +65,37 @@ pub fn rescan_warning<'a, M: Clone + 'static>(
     .spacing(5);
 
     card::soft_warning(column![msg, buttons].spacing(10)).into()
+}
+
+pub fn buy_sell<'a, M: Clone + 'a>(on_buy: M, on_sell: Option<M>) -> Element<'a, M> {
+    row![btn_buy(on_buy, false, true), btn_sell(on_sell)]
+        .spacing(HSpacing::M)
+        .align_y(Alignment::Center)
+        .into()
+}
+
+pub fn fund_wallet<'a, M: Clone + 'a>(on_receive: M, on_buy: M) -> Element<'a, M> {
+    let message = column![
+        new::h3_semi(t!("home-fund-wallet-title")),
+        new::caption(t!("home-fund-wallet-description")).style(theme::text::secondary),
+    ]
+    .spacing(VSpacing::S)
+    .width(Length::Fill);
+    let receive = btn_secondary(
+        Some(icon::receive_icon()),
+        t!("menu-receive"),
+        BtnWidth::Auto,
+        Some(on_receive),
+    );
+    let buttons = row![receive, btn_buy(on_buy, true, false)].spacing(HSpacing::M);
+
+    card::simple(
+        row![message, buttons]
+            .spacing(HSpacing::XL)
+            .align_y(Alignment::Center),
+    )
+    .width(Length::Fill)
+    .into()
 }
 
 /// Unconfirmed balance line: `+ <amount> unconfirmed`, with optional fiat value.

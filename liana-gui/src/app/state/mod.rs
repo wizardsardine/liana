@@ -222,6 +222,8 @@ impl State for Home {
                     self.processing,
                     &self.sync_status,
                     self.rescan_warning,
+                    cache.variant,
+                    cache.version,
                 ),
             )
         }

@@ -1,5 +1,6 @@
 #![allow(clippy::result_large_err)]
 
+pub mod buy;
 pub mod cache;
 pub mod config;
 pub mod menu;
