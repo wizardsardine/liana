@@ -150,6 +150,7 @@ pub enum SettingsMessage {
     Save,
     GeneralSection,
     Fiat(FiatMessage),
+    ShowBuySell(bool),
     LanguageEdited(SupportedLocale),
 }
 

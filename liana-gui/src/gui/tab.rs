@@ -704,14 +704,21 @@ pub fn create_app_with_remote_backend(
         .map(|pk| pk.fingerprint)
         .collect();
 
-    // The backend settings of the user hold the signing devices.
-    let devices = remote_settings
+    // The backend settings of the user hold the signing devices and the buy and sell setting.
+    let remote_settings: Option<LianaSettings> = remote_settings
         .map(serde_json::from_value::<LianaSettings>)
         .transpose()
         .unwrap_or_else(|e| {
             tracing::warn!("Ignoring the stored settings: {e}");
             None
-        })
+        });
+    let hide_buy_sell = remote_settings.as_ref().is_some_and(|settings| {
+        settings
+            .wallets
+            .iter()
+            .any(|w| w.is_backend_wallet(&remote_backend.wallet_id()) && w.hide_buy_sell)
+    });
+    let devices = remote_settings
         .map(|settings| settings.devices)
         .unwrap_or_default();
 
@@ -751,6 +758,7 @@ pub fn create_app_with_remote_backend(
                 )
                 .with_fiat_price_setting(wallet_settings.fiat_price)
                 .with_privacy_mode(wallet_settings.encrypted_backup_privacy_mode)
+                .with_hide_buy_sell(hide_buy_sell)
                 .load_hotsigners(&liana_dir, network)
                 .expect("Datadir should be conform"),
         ),

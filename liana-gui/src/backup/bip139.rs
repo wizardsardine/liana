@@ -911,6 +911,7 @@ fn wallet_settings(wallet: &Wallet) -> LianaWalletSettings {
         start_internal_bitcoind: None,
         fiat_price: wallet.fiat_price_setting.clone(),
         encrypted_backup_privacy_mode: wallet.encrypted_backup_privacy_mode,
+        hide_buy_sell: wallet.hide_buy_sell,
     }
 }
 
@@ -1128,6 +1129,7 @@ mod tests {
                 is_enabled: true,
             }),
             encrypted_backup_privacy_mode: true,
+            hide_buy_sell: false,
         };
         let [deposit, self_spend, coinbase, pending] =
             <[Transaction; 4]>::try_from(transactions()).unwrap();

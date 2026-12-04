@@ -337,9 +337,17 @@ pub struct LianaWalletSettings {
     /// Leave the common derivation paths of BIP138 out of the encrypted descriptor backup.
     #[serde(default)]
     pub encrypted_backup_privacy_mode: bool,
+    #[serde(default)]
+    pub hide_buy_sell: bool,
 }
 
 impl LianaWalletSettings {
+    pub fn is_backend_wallet(&self, wallet_id: &str) -> bool {
+        self.remote_backend_auth
+            .as_ref()
+            .is_some_and(|auth| auth.wallet_id == wallet_id)
+    }
+
     pub fn from_file<F>(
         network_dir: &NetworkDirectory,
         selecter: F,
