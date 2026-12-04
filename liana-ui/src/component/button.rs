@@ -12,6 +12,7 @@ use crate::{
     component::list::STANDARD_ENTRY_WIDTH,
     font::{BOLD, MANROPE_SEMIBOLD, MEDIUM},
     icon::{self, ICON_SIZE_L},
+    spacing::HSpacing,
     theme::{self, button::round_icon_btn, Theme},
     widget::*,
 };
@@ -132,6 +133,28 @@ pub fn button_with_theme<'a, T: 'a>(
     Button::new(content(icon, text, compact))
         .style(style)
         .padding(0)
+}
+
+fn button_with_trailing_icon<'a, T: 'a>(
+    label: impl Display,
+    icon: Text<'a>,
+    style: impl Fn(&Theme, Status) -> Style + 'a,
+    compact: bool,
+) -> Button<'a, T> {
+    let (text, padding) = if compact {
+        (button_text_compact(label), BTN_PADDING_COMPACT)
+    } else {
+        (button_text(label), BTN_PADDING)
+    };
+    let icon = icon.size(BUTTON_TEXT_COMPACT_SPEC.size.expect("size"));
+    let content = container(
+        row![text, icon]
+            .spacing(HSpacing::M)
+            .align_y(Vertical::Center),
+    )
+    .align_x(Horizontal::Center)
+    .padding(padding);
+    Button::new(content).style(style).padding(0)
 }
 
 pub fn button_compact<'a, T: 'a>(
@@ -659,6 +682,37 @@ pub fn btn_reset_timelock<'a, T: Clone + 'a>(msg: Option<T>, primary: bool) -> B
 
 pub fn btn_go_to_rescan<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
     btn_secondary(None, t!("btn-go-to-rescan"), BtnWidth::XL, msg)
+}
+
+pub fn btn_buy<'a, T: Clone + 'a>(msg: T, secondary: bool, compact: bool) -> Button<'a, T> {
+    let style = if secondary {
+        theme::button::secondary
+    } else {
+        theme::button::tertiary
+    };
+    button_with_trailing_icon(t!("btn-buy"), icon::external_link_icon(), style, compact)
+        .on_press(msg)
+}
+
+pub fn btn_sell<'a, T: Clone + 'a>(msg: Option<T>) -> Element<'a, T> {
+    let disabled = msg.is_none();
+    let button = button_with_trailing_icon(
+        t!("btn-sell"),
+        icon::external_link_icon(),
+        theme::button::tertiary,
+        true,
+    )
+    .on_press_maybe(msg);
+    if disabled {
+        tooltip::tooltip_custom(
+            tooltip::help_text(t!("home-no-funds-to-sell")),
+            button,
+            Position::Bottom,
+        )
+        .into()
+    } else {
+        button.into()
+    }
 }
 
 pub fn btn_dismiss<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {

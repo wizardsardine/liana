@@ -223,8 +223,12 @@ pub fn coins_icon() -> Text<'static> {
     bootstrap_icon('\u{F45B}')
 }
 
-pub fn receive_icon() -> Text<'static> {
+pub fn receive_icon<'a>() -> Text<'a> {
     bootstrap_icon('\u{F1BC}')
+}
+
+pub fn external_link_icon<'a>() -> Text<'a> {
+    bootstrap_icon('\u{F1C5}')
 }
 
 pub fn send_icon() -> Text<'static> {
