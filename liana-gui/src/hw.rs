@@ -6,6 +6,7 @@ use std::{
 
 use crate::{
     app::{settings, wallet::Wallet},
+    device::Device,
     dir::LianaDirectory,
 };
 use async_hwi::{
@@ -143,6 +144,28 @@ pub enum HardwareWalletMessage {
     Error(String),
     List(ConnectedList),
     Unlocked(String, Result<HardwareWallet, async_hwi::Error>),
+}
+
+impl HardwareWalletMessage {
+    /// The supported devices this message reports as connected or unlocked.
+    pub fn seen_devices(&self) -> Vec<Device> {
+        let seen: Vec<&HardwareWallet> = match self {
+            Self::List(list) => list.new.iter().collect(),
+            Self::Unlocked(_, Ok(hw)) => vec![hw],
+            Self::Unlocked(_, Err(_)) | Self::Error(_) => Vec::new(),
+        };
+        seen.into_iter()
+            .filter_map(|hw| match hw {
+                HardwareWallet::Supported {
+                    kind,
+                    fingerprint,
+                    version,
+                    ..
+                } => Some(Device::from_usb(*kind, *fingerprint, version.as_ref())),
+                HardwareWallet::Unsupported { .. } | HardwareWallet::Locked { .. } => None,
+            })
+            .collect()
+    }
 }
 
 #[derive(Debug, Clone)]

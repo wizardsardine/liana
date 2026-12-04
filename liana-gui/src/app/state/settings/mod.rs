@@ -133,9 +133,7 @@ impl SettingsUI<Message> for LianaSettingsUI {
                 Task::none()
             }
             Message::View(view::Message::Settings(view::SettingsMessage::ImportExportSection)) => {
-                self.setting = Some(
-                    ImportExportSettingsState::new(self.wallet.clone(), self.config.clone()).into(),
-                );
+                self.setting = Some(ImportExportSettingsState::new(self.wallet.clone()).into());
                 Task::none()
             }
             Message::View(view::Message::Settings(view::SettingsMessage::AboutSection)) => {
@@ -161,7 +159,7 @@ impl SettingsUI<Message> for LianaSettingsUI {
                     .map(|s| s.reload(daemon, wallet))
                     .unwrap_or_else(Task::none)
             }
-            Message::WalletUpdated(Ok(wallet)) => {
+            Message::WalletUpdated(Ok(wallet)) | Message::DevicesRecorded(wallet) => {
                 self.wallet = wallet.clone();
                 self.setting
                     .as_mut()
@@ -247,16 +245,16 @@ pub struct ImportExportSettingsState {
     warning: Option<Error>,
     modal: Option<ExportModal>,
     wallet: Arc<Wallet>,
-    config: Arc<Config>,
+    encrypt_wallet_backup: bool,
 }
 
 impl ImportExportSettingsState {
-    pub fn new(wallet: Arc<Wallet>, config: Arc<Config>) -> Self {
+    pub fn new(wallet: Arc<Wallet>) -> Self {
         Self {
             warning: None,
             modal: None,
             wallet,
-            config,
+            encrypt_wallet_backup: true,
         }
     }
 }
@@ -289,6 +287,7 @@ impl State for ImportExportSettingsState {
             cache,
             self.warning.as_ref(),
             self.wallet.encrypted_backup_privacy_mode,
+            self.encrypt_wallet_backup,
         );
         if let Some(modal) = &self.modal {
             modal.view(content)
@@ -315,6 +314,12 @@ impl State for ImportExportSettingsState {
                 Ok(wallet) => self.wallet = wallet,
                 Err(e) => self.warning = Some(e),
             },
+            Message::DevicesRecorded(wallet) => self.wallet = wallet,
+            Message::View(view::Message::Settings(view::SettingsMessage::EncryptWalletBackup(
+                encrypt,
+            ))) => {
+                self.encrypt_wallet_backup = encrypt;
+            }
             Message::View(view::Message::Settings(
                 view::SettingsMessage::EncryptedBackupPrivacyMode(privacy_mode),
             )) => {
@@ -325,7 +330,7 @@ impl State for ImportExportSettingsState {
                         self.wallet.clone(),
                         privacy_mode,
                     ),
-                    Message::WalletUpdated,
+                    Message::WalletChanged,
                 );
             }
             Message::View(view::Message::ImportExport(ImportExportMessage::Close)) => {
@@ -342,7 +347,7 @@ impl State for ImportExportSettingsState {
                             aliases.into_iter().map(|(fg, ks)| (fg, ks.name)).collect(),
                             daemon,
                         ),
-                        Message::WalletUpdated,
+                        Message::WalletChanged,
                     );
                 } else if let Some(modal) = self.modal.as_mut() {
                     return modal.update(m);
@@ -396,12 +401,16 @@ impl State for ImportExportSettingsState {
                 if self.modal.is_none() {
                     let datadir = cache.datadir_path.clone();
                     let network = cache.network;
-                    let config = self.config.clone();
                     let wallet = self.wallet.clone();
                     let daemon = daemon.clone();
                     let modal = ExportModal::new(
                         Some(daemon),
-                        ImportExportType::ExportProcessBackup(datadir, network, config, wallet),
+                        ImportExportType::ExportProcessBackup {
+                            datadir,
+                            network,
+                            wallet,
+                            encrypt: self.encrypt_wallet_backup,
+                        },
                     );
                     launch!(self, modal, true);
                 }

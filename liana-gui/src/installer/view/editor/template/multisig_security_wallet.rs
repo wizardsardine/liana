@@ -108,7 +108,7 @@ pub fn multisig_security_template<'a>(
                         &key.name,
                         color::GREEN,
                         t!("installer-primary-key-number", number = i + 1),
-                        use_taproot.then(|| key.source.taproot_warning()).flatten(),
+                        key.source.compatibility_warning(use_taproot),
                         use_taproot.then(|| key.source.taproot_note()).flatten(),
                         true,
                     )
@@ -153,7 +153,7 @@ pub fn multisig_security_template<'a>(
                             &key.name,
                             color::GREEN,
                             t!("installer-primary-key-number", number = j + 1),
-                            use_taproot.then(|| key.source.taproot_warning()).flatten(),
+                            key.source.compatibility_warning(use_taproot),
                             use_taproot.then(|| key.source.taproot_note()).flatten(),
                         )
                     } else {
@@ -161,7 +161,7 @@ pub fn multisig_security_template<'a>(
                             &key.name,
                             color::ORANGE,
                             t!("installer-recovery-key"),
-                            use_taproot.then(|| key.source.taproot_warning()).flatten(),
+                            key.source.compatibility_warning(use_taproot),
                             use_taproot.then(|| key.source.taproot_note()).flatten(),
                             true,
                         )

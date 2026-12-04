@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use iced::{widget::qr_code, Length, Subscription, Task};
+use iced::{Length, Subscription, Task};
 use liana::miniscript::bitcoin::{
     bip32::{ChildNumber, Fingerprint},
     Address, Network,
@@ -11,15 +11,21 @@ use liana_ui::{component::form, widget::modal, widget::*};
 use crate::daemon::model::LabelsLoader;
 use crate::dir::LianaDirectory;
 use crate::{
+    airgap::device::Answer,
     app::{
         cache::Cache,
         error::Error,
         menu::Menu,
         message::Message,
-        state::{label::LabelsEdited, State},
+        state::{
+            airgap::{AirgapModal, AirgapOutcome, Message as AirgapMessage},
+            label::LabelsEdited,
+            State,
+        },
         view,
         wallet::Wallet,
     },
+    device::{self, Device},
     hw::{HardwareWallet, HardwareWallets},
 };
 
@@ -118,7 +124,7 @@ impl State for ReceivePanel {
 
         match &self.modal {
             Modal::VerifyAddress(m) => modal::Modal::new(content, m.view())
-                .on_blur(Some(view::Message::Close))
+                .on_blur(Some(m.on_blur()))
                 .into(),
             Modal::ShowQrCode(m) => modal::Modal::new(content, m.view())
                 .on_blur(Some(view::Message::Close))
@@ -296,7 +302,7 @@ impl State for ReceivePanel {
                 view::NewAddressMessage::ShowQr => {
                     let qr = if let Modal::NewAddress(m) = &self.modal {
                         m.shown()
-                            .and_then(|(address, _)| ShowQrCodeModal::new(address, None))
+                            .map(|(address, _)| ShowQrCodeModal::new(address, None))
                     } else {
                         None
                     };
@@ -415,9 +421,7 @@ impl State for ReceivePanel {
             Message::View(view::Message::ShowAddressQrCode(view::AddressQrSource::Row(i))) => {
                 // The address QR code does not encode the derivation index.
                 if let Some(address) = self.address(i) {
-                    if let Some(modal) = ShowQrCodeModal::new(address, None) {
-                        self.modal = Modal::ShowQrCode(modal);
-                    }
+                    self.modal = Modal::ShowQrCode(ShowQrCodeModal::new(address, None));
                 }
                 Task::none()
             }
@@ -426,14 +430,11 @@ impl State for ReceivePanel {
                 i,
             ))) => {
                 // Specter DIY devices need the derivation index in the QR code.
-                if let Some(qr) = ShowQrCodeModal::new(&address, Some(i)) {
-                    // From the generate flow's verify sub-modal, stack the QR so closing it
-                    // returns to the show-address step. From a standalone verify modal, replace.
-                    if let Modal::NewAddress(m) = &mut self.modal {
-                        m.set_sub(NewAddressSubModal::Qr(qr));
-                    } else {
-                        self.modal = Modal::ShowQrCode(qr);
-                    }
+                let qr = ShowQrCodeModal::new(&address, Some(i));
+                if let Modal::NewAddress(m) = &mut self.modal {
+                    m.set_sub(NewAddressSubModal::Qr(qr));
+                } else {
+                    self.modal = Modal::ShowQrCode(qr);
                 }
                 Task::none()
             }
@@ -489,10 +490,29 @@ pub struct VerifyAddressModal {
     warning: Option<Error>,
     chosen_hws: HashSet<Fingerprint>,
     hws: HardwareWallets,
+    wallet: Arc<Wallet>,
     address: Address,
     derivation_index: ChildNumber,
     /// Whether the "Other options" (specter DIY QR code) section is open.
     qr_section_open: bool,
+    verified: HashSet<Fingerprint>,
+    modal: Option<DeviceCheckModal>,
+}
+
+/// A check of the address on a tracked device, over QR codes.
+#[allow(clippy::large_enum_variant)]
+enum DeviceCheckModal {
+    Bip377(AirgapModal),
+    AddressQr(Fingerprint, ShowQrCodeModal),
+}
+
+impl DeviceCheckModal {
+    fn fingerprint(&self) -> Option<Fingerprint> {
+        match self {
+            DeviceCheckModal::Bip377(modal) => modal.fingerprint,
+            DeviceCheckModal::AddressQr(fingerprint, _) => Some(*fingerprint),
+        }
+    }
 }
 
 impl VerifyAddressModal {
@@ -506,37 +526,186 @@ impl VerifyAddressModal {
         Self {
             warning: None,
             chosen_hws: HashSet::new(),
-            hws: HardwareWallets::new(data_dir, network).with_wallet(wallet),
+            hws: HardwareWallets::new(data_dir, network).with_wallet(wallet.clone()),
+            wallet,
             address,
             derivation_index,
             qr_section_open: false,
+            verified: HashSet::new(),
+            modal: None,
         }
     }
 }
 
 impl VerifyAddressModal {
+    /// The tracked devices that can check the address over QR codes, but the plugged ones.
+    fn qr_devices(&self) -> Vec<&Device> {
+        device::unplugged(&self.wallet.devices, &self.hws.list)
+            .filter(|device| device.airgapped().is_some() || device.reads_address_qr())
+            .collect()
+    }
+
+    /// Specter devices read the address QR code, the QR signing devices answer a BIP-377
+    /// request.
+    fn on_verify_on_device(&mut self, fingerprint: Fingerprint, cache: &Cache) -> Task<Message> {
+        let Some(device) = self
+            .wallet
+            .devices
+            .iter()
+            .find(|device| device.fingerprint == fingerprint)
+        else {
+            log::warn!("no signing device {fingerprint} in this wallet");
+            return Task::none();
+        };
+        if device.reads_address_qr() {
+            self.show_address_qr(fingerprint);
+            Task::none()
+        } else if device.airgapped().is_some() {
+            self.send_bip377_request(fingerprint, cache)
+        } else {
+            log::warn!("signing device {fingerprint} cannot check an address over QR codes");
+            Task::none()
+        }
+    }
+
+    fn on_toggle_address_qr(&mut self, address_qr: bool, cache: &Cache) -> Task<Message> {
+        let Some(fingerprint) = self.modal.as_ref().and_then(DeviceCheckModal::fingerprint) else {
+            return Task::none();
+        };
+        if address_qr {
+            self.show_address_qr(fingerprint);
+            Task::none()
+        } else {
+            self.send_bip377_request(fingerprint, cache)
+        }
+    }
+
+    fn show_address_qr(&mut self, fingerprint: Fingerprint) {
+        self.warning = None;
+        self.modal = Some(DeviceCheckModal::AddressQr(
+            fingerprint,
+            ShowQrCodeModal::new(&self.address, Some(self.derivation_index)),
+        ));
+    }
+
+    fn send_bip377_request(&mut self, fingerprint: Fingerprint, cache: &Cache) -> Task<Message> {
+        let request = match self.wallet.airgapped_signer(fingerprint) {
+            Some(airgapped) => self.wallet.for_airgapped_signer(airgapped),
+            None => self.wallet.for_any_airgapped_signer(),
+        };
+        match request
+            .verify_address(&self.address, self.derivation_index)
+            .and_then(|request| {
+                AirgapModal::new(
+                    Some(fingerprint),
+                    crate::t!("airgap-verify-address-title"),
+                    request,
+                    &cache.datadir_path,
+                    cache.variant,
+                )
+            }) {
+            Ok((modal, task)) => {
+                self.warning = None;
+                self.modal = Some(DeviceCheckModal::Bip377(modal));
+                task.map(view::Message::Airgap).map(Message::View)
+            }
+            Err(e) => {
+                self.warning = Some(e.into());
+                self.modal = None;
+                Task::none()
+            }
+        }
+    }
+
+    fn on_airgap(&mut self, action: AirgapMessage) -> Task<Message> {
+        let Some(DeviceCheckModal::Bip377(modal)) = self.modal.as_mut() else {
+            return Task::none();
+        };
+        let task = modal
+            .update(action)
+            .map(view::Message::Airgap)
+            .map(Message::View);
+        match modal.outcome.take() {
+            Some(AirgapOutcome::Answer(answer)) => {
+                let fingerprint = modal.fingerprint;
+                self.modal = None;
+                if let (Answer::AddressVerified, Some(fingerprint)) = (*answer, fingerprint) {
+                    self.verified.insert(fingerprint);
+                }
+                task
+            }
+            Some(AirgapOutcome::Cancelled) => {
+                self.modal = None;
+                task
+            }
+            None => task,
+        }
+    }
+
+    /// A click outside leaves a running QR exchange, not the modal.
+    fn on_blur(&self) -> view::Message {
+        match &self.modal {
+            Some(DeviceCheckModal::Bip377(_)) => view::Message::Airgap(AirgapMessage::Cancel),
+            _ => view::Message::Close,
+        }
+    }
+
     fn view(&self) -> Element<'_, view::Message> {
-        view::receive::verify_address_modal(
-            self.warning.as_ref(),
-            &self.hws.list,
-            &self.chosen_hws,
-            &self.address,
-            self.derivation_index,
-            self.qr_section_open,
-        )
+        match &self.modal {
+            Some(DeviceCheckModal::Bip377(modal)) => crate::view::airgap::modal_with_header(
+                modal,
+                view::Message::Airgap,
+                Some(view::receive::modals::address_qr_toggle(false)),
+            ),
+            Some(DeviceCheckModal::AddressQr(_, qr)) => {
+                view::receive::modals::address_qr_check_modal(&qr.uri, &qr.address)
+            }
+            None => view::receive::verify_address_modal(
+                self.warning.as_ref(),
+                &self.hws.list,
+                self.qr_devices(),
+                &self.wallet.keys_aliases,
+                &self.chosen_hws,
+                &self.verified,
+                &self.address,
+                self.derivation_index,
+                self.qr_section_open,
+            ),
+        }
     }
 
     fn subscription(&self) -> Subscription<Message> {
-        self.hws.refresh().map(Message::HardwareWallets)
+        let hws = self.hws.refresh().map(Message::HardwareWallets);
+        match &self.modal {
+            Some(DeviceCheckModal::Bip377(modal)) => Subscription::batch([
+                hws,
+                modal
+                    .subscription()
+                    .map(view::Message::Airgap)
+                    .map(Message::View),
+            ]),
+            Some(DeviceCheckModal::AddressQr(..)) | None => hws,
+        }
     }
 
     fn update(
         &mut self,
         _daemon: Arc<dyn Daemon + Sync + Send>,
-        _cache: &Cache,
+        cache: &Cache,
         message: Message,
     ) -> Task<Message> {
         match message {
+            Message::View(view::Message::VerifyOnDevice(fingerprint)) => {
+                self.on_verify_on_device(fingerprint, cache)
+            }
+            Message::View(view::Message::ToggleAddressQr(address_qr)) => {
+                self.on_toggle_address_qr(address_qr, cache)
+            }
+            Message::View(view::Message::CloseDeviceCheck) => {
+                self.modal = None;
+                Task::none()
+            }
+            Message::View(view::Message::Airgap(action)) => self.on_airgap(action),
             Message::HardwareWallets(msg) => match self.hws.update(msg) {
                 Ok(cmd) => cmd.map(Message::HardwareWallets),
                 Err(e) => {
@@ -575,23 +744,21 @@ impl VerifyAddressModal {
 }
 
 pub struct ShowQrCodeModal {
-    qr_code: qr_code::Data,
+    uri: String,
     address: String,
 }
 
 impl ShowQrCodeModal {
-    pub fn new(address: &Address, index: Option<ChildNumber>) -> Option<Self> {
+    pub fn new(address: &Address, index: Option<ChildNumber>) -> Self {
         let index = index.map(|i| format!("?index={i}")).unwrap_or_default();
-        qr_code::Data::new(format!("bitcoin:{address}{index}"))
-            .ok()
-            .map(|qr_code| Self {
-                qr_code,
-                address: address.to_string(),
-            })
+        Self {
+            uri: format!("bitcoin:{address}{index}"),
+            address: address.to_string(),
+        }
     }
 
     fn view(&self) -> Element<'_, view::Message> {
-        view::receive::qr_modal(&self.qr_code, &self.address)
+        view::receive::qr_modal(&self.uri, &self.address)
     }
 }
 
@@ -792,14 +959,17 @@ async fn verify_address(
 mod tests {
     use super::*;
     use crate::{
+        airgap::error::Error as AirgapError,
         app::{cache::Cache, view::Message as viewMessage, Message},
         daemon::{
             client::{Lianad, Request},
             model::*,
         },
+        device::{Airgapped, Device, DeviceType},
         utils::{mock::Daemon, sandbox::Sandbox},
     };
 
+    use bip377::ll::response::Capabilities;
     use liana::{descriptors::LianaDescriptor, miniscript::bitcoin::secp256k1};
     use serde_json::json;
     use std::{path::PathBuf, str::FromStr};
@@ -1003,5 +1173,140 @@ mod tests {
                 derive(3)
             ))
         );
+    }
+
+    #[tokio::test]
+    async fn a_tracked_device_starts_its_check_by_brand_and_toggles() {
+        let specter = Fingerprint::from_str("ffd63c8d").unwrap();
+        let jade = Fingerprint::from_str("de6eb005").unwrap();
+        let qr = |kind, fingerprint| Device {
+            device_type: DeviceType::Airgapped(Airgapped {
+                capabilities: Capabilities(Capabilities::BIP380_DESCRIPTORS),
+                registrations: Vec::new(),
+            }),
+            ..Device::from_usb(kind, fingerprint, None)
+        };
+        let wallet = Wallet::new(LianaDescriptor::from_str(DESC).unwrap()).with_devices(&[
+            qr(async_hwi::DeviceKind::Specter, specter),
+            qr(async_hwi::DeviceKind::Jade, jade),
+        ]);
+        let index = ChildNumber::from_normal_idx(1).unwrap();
+        let address = wallet
+            .main_descriptor
+            .receive_descriptor()
+            .derive(index, &secp256k1::Secp256k1::verification_only())
+            .address(Network::Bitcoin);
+        let cache = Cache::default();
+        let mut modal = VerifyAddressModal::new(
+            cache.datadir_path.clone(),
+            Arc::new(wallet),
+            Network::Bitcoin,
+            address.clone(),
+            index,
+        );
+
+        let _ = modal.on_verify_on_device(specter, &cache);
+        let Some(DeviceCheckModal::AddressQr(fingerprint, qr)) = &modal.modal else {
+            panic!("a Specter device starts on the address QR code");
+        };
+        assert_eq!(*fingerprint, specter);
+        assert_eq!(qr.uri, format!("bitcoin:{address}?index=1"));
+
+        let _ = modal.on_toggle_address_qr(false, &cache);
+        assert!(matches!(
+            &modal.modal,
+            Some(DeviceCheckModal::Bip377(airgap)) if airgap.fingerprint == Some(specter)
+        ));
+        let _ = modal.on_toggle_address_qr(true, &cache);
+        assert!(matches!(
+            &modal.modal,
+            Some(DeviceCheckModal::AddressQr(fingerprint, _)) if *fingerprint == specter
+        ));
+
+        modal.modal = None;
+        let _ = modal.on_verify_on_device(jade, &cache);
+        assert!(matches!(
+            &modal.modal,
+            Some(DeviceCheckModal::Bip377(airgap)) if airgap.fingerprint == Some(jade)
+        ));
+    }
+
+    #[tokio::test]
+    async fn only_a_device_able_to_check_the_address_over_qr_starts_a_check() {
+        let specter = Fingerprint::from_str("ffd63c8d").unwrap();
+        let ledger = Fingerprint::from_str("de6eb005").unwrap();
+        let wallet = Wallet::new(LianaDescriptor::from_str(DESC).unwrap()).with_devices(&[
+            Device::from_usb(async_hwi::DeviceKind::Specter, specter, None),
+            Device::from_usb(async_hwi::DeviceKind::Ledger, ledger, None),
+        ]);
+        let index = ChildNumber::from_normal_idx(1).unwrap();
+        let address = wallet
+            .main_descriptor
+            .receive_descriptor()
+            .derive(index, &secp256k1::Secp256k1::verification_only())
+            .address(Network::Bitcoin);
+        let cache = Cache::default();
+        let mut modal = VerifyAddressModal::new(
+            cache.datadir_path.clone(),
+            Arc::new(wallet),
+            Network::Bitcoin,
+            address,
+            index,
+        );
+
+        let listed: Vec<Fingerprint> = modal
+            .qr_devices()
+            .iter()
+            .map(|device| device.fingerprint)
+            .collect();
+        assert_eq!(listed, vec![specter]);
+
+        let _ = modal.on_verify_on_device(ledger, &cache);
+        assert!(modal.modal.is_none());
+        assert!(modal.warning.is_none());
+
+        let _ = modal.on_verify_on_device(Fingerprint::from_str("00000001").unwrap(), &cache);
+        assert!(modal.modal.is_none());
+        assert!(modal.warning.is_none());
+
+        let _ = modal.on_verify_on_device(specter, &cache);
+        assert!(matches!(
+            &modal.modal,
+            Some(DeviceCheckModal::AddressQr(fingerprint, _)) if *fingerprint == specter
+        ));
+    }
+
+    #[tokio::test]
+    async fn a_failed_request_shows_a_warning_and_no_check() {
+        let jade = Fingerprint::from_str("de6eb005").unwrap();
+        let wallet =
+            Wallet::new(LianaDescriptor::from_str(DESC).unwrap()).with_devices(&[Device {
+                device_type: DeviceType::Airgapped(Airgapped {
+                    capabilities: Capabilities(0),
+                    registrations: Vec::new(),
+                }),
+                ..Device::from_usb(async_hwi::DeviceKind::Jade, jade, None)
+            }]);
+        let index = ChildNumber::from_normal_idx(1).unwrap();
+        let address = wallet
+            .main_descriptor
+            .receive_descriptor()
+            .derive(index, &secp256k1::Secp256k1::verification_only())
+            .address(Network::Bitcoin);
+        let cache = Cache::default();
+        let mut modal = VerifyAddressModal::new(
+            cache.datadir_path.clone(),
+            Arc::new(wallet),
+            Network::Bitcoin,
+            address,
+            index,
+        );
+
+        let _ = modal.on_verify_on_device(jade, &cache);
+        assert!(modal.modal.is_none());
+        assert!(matches!(
+            modal.warning,
+            Some(Error::Airgap(AirgapError::UnsupportedDescriptor))
+        ));
     }
 }
