@@ -2347,6 +2347,8 @@ settings-block-height => "Block height:" => "Blockhöhe:"
 
 settings-blockchain-rescan => "Blockchain rescan" => "Blockchain erneut scannen"
 
+settings-buy-sell => "Buy and sell buttons:" => NONE
+
 settings-change-node-or-connect
 => "I want to change node type or use Liana Connect"
 => "Node-Typ ändern oder Liana Connect verwenden";;
