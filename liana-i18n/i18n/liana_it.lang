@@ -2339,6 +2339,8 @@ settings-blockchain-rescan
 => "Blockchain rescan"
 => "Nuova scansione della blockchain";;
 
+settings-buy-sell => "Buy and sell buttons:" => NONE
+
 settings-change-node-or-connect
 => "I want to change node type or use Liana Connect"
 => "Voglio cambiare tipo di nodo o usare Liana Connect";;

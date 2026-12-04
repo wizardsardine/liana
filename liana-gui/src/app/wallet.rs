@@ -53,6 +53,7 @@ pub struct Wallet {
     pub signer: Option<Arc<Signer>>,
     pub fiat_price_setting: Option<fiat::PriceSetting>,
     pub encrypted_backup_privacy_mode: bool,
+    pub hide_buy_sell: bool,
     pub remote_backend_auth: Option<settings::AuthConfig>,
 }
 
@@ -71,6 +72,7 @@ impl Wallet {
             signer: None,
             fiat_price_setting: None,
             encrypted_backup_privacy_mode: false,
+            hide_buy_sell: false,
             remote_backend_auth: None,
         }
     }
@@ -127,6 +129,11 @@ impl Wallet {
 
     pub fn with_privacy_mode(mut self, privacy_mode: bool) -> Self {
         self.encrypted_backup_privacy_mode = privacy_mode;
+        self
+    }
+
+    pub fn with_hide_buy_sell(mut self, hide_buy_sell: bool) -> Self {
+        self.hide_buy_sell = hide_buy_sell;
         self
     }
 
@@ -232,7 +239,8 @@ impl Wallet {
                 .with_pinned_at(wallet_settings.pinned_at)
                 .with_hardware_wallets(wallet_settings.hardware_wallets)
                 .with_fiat_price_setting(wallet_settings.fiat_price)
-                .with_privacy_mode(wallet_settings.encrypted_backup_privacy_mode))
+                .with_privacy_mode(wallet_settings.encrypted_backup_privacy_mode)
+                .with_hide_buy_sell(wallet_settings.hide_buy_sell))
         }
     }
 
@@ -294,6 +302,7 @@ impl Wallet {
             WalletChange::PrivacyMode(privacy_mode) => {
                 self.encrypted_backup_privacy_mode = privacy_mode
             }
+            WalletChange::HideBuySell(hide) => self.hide_buy_sell = hide,
             WalletChange::FiatPriceSetting(setting) => self.fiat_price_setting = Some(setting),
             WalletChange::HardwareWalletRegistered(Some(hw_cfg)) => {
                 match self
@@ -345,6 +354,7 @@ pub enum WalletChange {
         keys: HashMap<Fingerprint, String>,
     },
     PrivacyMode(bool),
+    HideBuySell(bool),
     FiatPriceSetting(fiat::PriceSetting),
     /// A USB device registered the wallet, with its config when it returned a token.
     HardwareWalletRegistered(Option<HardwareWalletConfig>),

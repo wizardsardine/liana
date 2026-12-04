@@ -737,6 +737,7 @@ pub fn create_app_with_remote_backend(
                 )
                 .with_fiat_price_setting(wallet_settings.fiat_price)
                 .with_privacy_mode(wallet_settings.encrypted_backup_privacy_mode)
+                .with_hide_buy_sell(wallet_settings.hide_buy_sell)
                 .load_hotsigners(&liana_dir, network)
                 .expect("Datadir should be conform"),
         ),

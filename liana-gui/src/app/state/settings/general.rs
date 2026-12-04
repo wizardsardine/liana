@@ -43,6 +43,28 @@ async fn update_price_setting(
     Ok(WalletChange::FiatPriceSetting(new_price_setting))
 }
 
+async fn save_hide_buy_sell(
+    data_dir: LianaDirectory,
+    network: Network,
+    wallet: Arc<Wallet>,
+    hide_buy_sell: bool,
+) -> Result<WalletChange, Error> {
+    let network_dir = data_dir.network_directory(network);
+    let wallet_id = wallet.id();
+    update_settings_file(&network_dir, |mut settings: LianaSettings| {
+        if let Some(wallet_setting) = settings
+            .wallets
+            .iter_mut()
+            .find(|w| w.wallet_id() == wallet_id)
+        {
+            wallet_setting.hide_buy_sell = hide_buy_sell;
+        }
+        settings
+    })
+    .await?;
+    Ok(WalletChange::HideBuySell(hide_buy_sell))
+}
+
 // Returns the wallet's fiat `PriceSetting` or the default value if not set.
 fn wallet_price_setting_or_default(wallet: &Wallet) -> PriceSetting {
     wallet
@@ -83,6 +105,7 @@ impl State for GeneralSettingsState {
             cache,
             &self.new_price_setting,
             &self.currencies,
+            !self.wallet.hide_buy_sell,
             self.error.as_ref(),
         )
     }
@@ -223,6 +246,15 @@ impl State for GeneralSettingsState {
                     }
                 }
                 Task::none()
+            }
+            Message::View(view::Message::Settings(view::SettingsMessage::ShowBuySell(shown))) => {
+                let wallet = self.wallet.clone();
+                let network = cache.network;
+                let datadir_path = cache.datadir_path.clone();
+                Task::perform(
+                    async move { save_hide_buy_sell(datadir_path, network, wallet, !shown).await },
+                    Message::WalletChanged,
+                )
             }
             Message::View(view::Message::Settings(view::SettingsMessage::LanguageEdited(
                 locale,

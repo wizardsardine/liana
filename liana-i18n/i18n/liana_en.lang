@@ -1736,6 +1736,8 @@ settings-block-height => "Block height:"
 
 settings-blockchain-rescan => "Blockchain rescan"
 
+settings-buy-sell => "Buy and sell buttons:"
+
 settings-change-node-or-connect => "I want to change node type or use Liana Connect"
 
 settings-connect-own-node => "I want to connect to my own node"

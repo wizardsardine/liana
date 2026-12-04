@@ -39,15 +39,16 @@ pub fn home_view<'a>(
     processing: bool,
     sync_status: &SyncStatus,
     rescan_warning: Option<WalletOrigin>,
+    show_buy_sell: bool,
     variant: liana_ui::Variant,
     version: &'static str,
 ) -> Element<'a, Message> {
     let funded = balance.to_sat() + unconfirmed_balance.to_sat() != 0;
     let state = home_state(sync_status, rescan_warning, funded, !events.is_empty());
     let open = |action| Message::OpenUrl(buy_url(action, state, variant, version));
-    let buy_sell = (state != HomeState::Empty)
+    let buy_sell = (show_buy_sell && state != HomeState::Empty)
         .then(|| home::buy_sell(open(BuyAction::Buy), funded.then(|| open(BuyAction::Sell))));
-    let fund_wallet = (state == HomeState::Empty)
+    let fund_wallet = (show_buy_sell && state == HomeState::Empty)
         .then(|| home::fund_wallet(Message::Menu(Menu::Receive), open(BuyAction::Buy)));
 
     let fiat_unconfirmed = fiat_converter.map(|c| c.convert(*unconfirmed_balance));

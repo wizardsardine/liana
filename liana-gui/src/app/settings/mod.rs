@@ -336,6 +336,8 @@ pub struct LianaWalletSettings {
     /// Leave the common derivation paths of BIP138 out of the encrypted descriptor backup.
     #[serde(default)]
     pub encrypted_backup_privacy_mode: bool,
+    #[serde(default)]
+    pub hide_buy_sell: bool,
 }
 
 impl LianaWalletSettings {
