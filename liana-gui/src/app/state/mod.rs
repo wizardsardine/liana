@@ -1,3 +1,4 @@
+pub mod airgap;
 mod coins;
 pub mod export;
 mod label;
@@ -221,6 +222,9 @@ impl State for Home {
                     self.processing,
                     &self.sync_status,
                     self.rescan_warning,
+                    !self.wallet.hide_buy_sell,
+                    cache.variant,
+                    cache.version,
                 ),
             )
         }

@@ -16,9 +16,21 @@ use liana_connect::ws_business::{
     self, Key, KeyIdentity, PolicyTemplate, SecondaryPath, SpendingPath, Timelock, UserRole,
     Wallet, WalletStatus, BLOCKS_PER_DAY,
 };
+use liana_gui::{
+    airgap::{
+        device::{get_keys, Answer, Signer as AirgapSigner},
+        error::Error as AirgapError,
+    },
+    app::state::airgap::{AirgapModal, AirgapOutcome, Message as AirgapMessage},
+    device::Device,
+};
 use liana_i18n::t;
 use liana_ui::widget::text_input;
-use miniscript::bitcoin::bip32::Fingerprint;
+use miniscript::{
+    bitcoin::bip32::{DerivationPath, Fingerprint},
+    descriptor::{DescriptorXKey, Wildcard},
+    DescriptorPublicKey,
+};
 use tracing::{debug, error, trace};
 use url::form_urlencoded::Serializer;
 use uuid::Uuid;
@@ -153,6 +165,8 @@ impl State {
             Msg::XpubClear => return self.on_xpub_clear(),
             Msg::XpubCancelModal => self.on_xpub_cancel_modal(),
             Msg::XpubToggleOptions => self.on_xpub_toggle_options(),
+            Msg::XpubSelectScanAirgapped => return self.on_xpub_select_scan_airgapped(),
+            Msg::XpubAirgap(action) => return self.on_xpub_airgap(action),
 
             // Registration
             Msg::RegistrationSelectDevice(fingerprint) => return self.on_registration_select_device(fingerprint),
@@ -1421,15 +1435,15 @@ impl State {
                         "on_backend_wallet: wallet moved to Registration, transitioning from Xpub"
                     );
 
-                    // Close xpub modal if open
-                    if self.views.xpub.modal.is_some() {
-                        self.views.xpub.close_modal();
-                    }
-
                     // Set up registration state (mirrors on_org_wallet_selected pattern)
                     self.views
                         .registration
                         .load_wallet(wallet.descriptor.clone(), wallet.user_devices(email));
+
+                    // Close xpub modal if open
+                    if self.views.xpub.modal.is_some() {
+                        self.close_xpub_modal();
+                    }
 
                     // Start hardware wallet listening for registration
                     self.start_hw();
@@ -1443,7 +1457,7 @@ impl State {
 
                     // Close xpub modal if open and stop HW listening
                     if self.views.xpub.modal.is_some() {
-                        self.views.xpub.close_modal();
+                        self.close_xpub_modal();
                         self.stop_hw();
                     }
 
@@ -1462,7 +1476,7 @@ impl State {
         // Close xpub modal if open (edit was successful and wallet updated)
         // The modal should be closed after successful save/clear operations
         if self.views.xpub.modal.is_some() {
-            self.views.xpub.close_modal();
+            self.close_xpub_modal();
             self.stop_hw();
         }
 
@@ -1738,15 +1752,14 @@ impl State {
                     if dev.fingerprint() == Some(fingerprint) {
                         let kind = format!("{:?}", dev.kind());
                         let version = match dev {
-                            async_hwi::service::SigningDevice::Supported(s) => {
-                                s.version().map(|v| v.to_string())
-                            }
+                            async_hwi::service::SigningDevice::Supported(s) => s.version().cloned(),
                             async_hwi::service::SigningDevice::Unsupported { version, .. } => {
-                                version.clone().map(|v| v.to_string())
+                                version.clone()
                             }
                             _ => None,
                         };
-                        Some((kind, version))
+                        let record = Device::from_usb(*dev.kind(), fingerprint, version.as_ref());
+                        Some((kind, version.map(|v| v.to_string()), record))
                     } else {
                         None
                     }
@@ -1755,9 +1768,9 @@ impl State {
                 // Log xpub fetch source info
                 debug!(
                     source = "device",
-                    device_kind = device_info.as_ref().map(|(k, _)| k.as_str()).unwrap_or("Unknown"),
+                    device_kind = device_info.as_ref().map(|(k, _, _)| k.as_str()).unwrap_or("Unknown"),
                     device_fingerprint = %fingerprint,
-                    device_version = device_info.as_ref().and_then(|(_, v)| v.as_deref()).unwrap_or("Unknown"),
+                    device_version = device_info.as_ref().and_then(|(_, v, _)| v.as_deref()).unwrap_or("Unknown"),
                     derivation_path = %path,
                     "Fetched xpub from hardware device"
                 );
@@ -1776,13 +1789,15 @@ impl State {
                     });
                     modal.update_input(desc_xpub.to_string());
                     // Set source for audit
+                    let (kind, version, record) = match device_info {
+                        Some((kind, version, record)) => (kind, version, Some(record)),
+                        None => ("Unknown".to_string(), None, None),
+                    };
                     modal.input_source = Some(views::XpubInputSource::Device {
-                        kind: device_info
-                            .as_ref()
-                            .map(|(k, _): &(String, Option<String>)| k.clone())
-                            .unwrap_or_else(|| "Unknown".to_string()),
+                        kind,
                         fingerprint: fingerprint.to_string(),
-                        version: device_info.and_then(|(_, v)| v),
+                        version,
+                        record,
                     });
                 }
             }
@@ -2037,6 +2052,10 @@ impl State {
             if modal.processing {
                 return Task::none();
             }
+            if modal.airgapped_signer.is_some() {
+                modal.select_airgapped_account(account);
+                return Task::none();
+            }
             modal.update_account(account);
             // If in Details step with a selected device, trigger re-fetch
             if modal.step == crate::state::views::ModalStep::Details {
@@ -2054,6 +2073,7 @@ impl State {
         use liana_connect::ws_business::{DeviceKind, Xpub, XpubSource};
         use std::str::FromStr;
 
+        let mut task = Task::none();
         // Validate and save xpub
         if let Some(modal) = &mut self.views.xpub.modal {
             match modal.validate() {
@@ -2068,11 +2088,21 @@ impl State {
                                     kind,
                                     fingerprint: _,
                                     version,
+                                    record: _,
                                 }) => {
                                     // Parse device kind string to enum
                                     let dk = DeviceKind::from_str(kind).ok();
                                     (XpubSource::Device, dk, version.clone(), None)
                                 }
+                                Some(views::XpubInputSource::Airgapped(device)) => (
+                                    XpubSource::Device,
+                                    Some(DeviceKind::Other(format!(
+                                        "{} {}",
+                                        device.vendor, device.model
+                                    ))),
+                                    Some(device.version.clone()),
+                                    None,
+                                ),
                                 Some(views::XpubInputSource::File { name }) => {
                                     (XpubSource::File, None, None, Some(name.clone()))
                                 }
@@ -2109,8 +2139,27 @@ impl State {
                         self.backend.edit_xpub(wallet_id, Some(xpub_data), key_id);
                     }
 
+                    let device = match &modal.input_source {
+                        Some(views::XpubInputSource::Airgapped(device)) => Some(device),
+                        Some(views::XpubInputSource::Device {
+                            record: Some(device),
+                            ..
+                        }) => Some(device),
+                        _ => None,
+                    };
+                    if let Some(device) = device {
+                        let mut device = device.clone();
+                        device.alias = self
+                            .app
+                            .keys()
+                            .get(&key_id)
+                            .map(|key| key.alias.clone())
+                            .filter(|alias| !alias.is_empty());
+                        task = self.store_device(device);
+                    }
+
                     // Close modal on success and stop HW listening
-                    self.views.xpub.close_modal();
+                    self.close_xpub_modal();
                     self.stop_hw();
                 }
                 Err(error) => {
@@ -2119,7 +2168,26 @@ impl State {
                 }
             }
         }
-        Task::none()
+        task
+    }
+
+    fn store_device(&self, device: Device) -> Task<Msg> {
+        let store = crate::settings::store_device(
+            self.network,
+            self.datadir.network_directory(self.network),
+            self.views.login.email.form.value.clone(),
+            device,
+        );
+        Task::future(store).then(|result| match result {
+            Ok(()) => Task::none(),
+            Err(e) => {
+                error!("Failed to store the signing device: {e}");
+                Task::done(Msg::WarningShowModal(
+                    t!("airgap-error-title"),
+                    e.to_string(),
+                ))
+            }
+        })
     }
 
     /// Clear xpub (set to null)
@@ -2133,7 +2201,7 @@ impl State {
             }
 
             // Close modal and stop HW listening
-            self.views.xpub.close_modal();
+            self.close_xpub_modal();
             self.stop_hw();
         }
         Task::none()
@@ -2141,8 +2209,102 @@ impl State {
 
     /// Close xpub modal
     fn on_xpub_cancel_modal(&mut self) {
-        self.views.xpub.close_modal();
+        self.close_xpub_modal();
         self.stop_hw();
+    }
+
+    /// Close the xpub modal and the QR exchange opened from it.
+    fn close_xpub_modal(&mut self) {
+        self.views.xpub.close_modal();
+        self.modal = None;
+    }
+
+    fn on_xpub_select_scan_airgapped(&mut self) -> Task<Msg> {
+        if self.modal.is_some() {
+            return Task::none();
+        }
+        let Some(modal) = self.views.xpub.modal_mut() else {
+            return Task::none();
+        };
+        modal.airgap_error = None;
+        match AirgapModal::new(
+            None,
+            t!("device-import-xpub-qr"),
+            get_keys(self.network),
+            &self.datadir,
+            liana_ui::Variant::LianaBusiness,
+        ) {
+            Ok((airgap, task)) => {
+                self.modal = Some(airgap);
+                task.map(Msg::XpubAirgap)
+            }
+            Err(e) => {
+                modal.airgap_error = Some(e.to_string());
+                Task::none()
+            }
+        }
+    }
+
+    fn on_xpub_airgap(&mut self, action: AirgapMessage) -> Task<Msg> {
+        let Some(airgap) = self.modal.as_mut() else {
+            return Task::none();
+        };
+        let task = airgap.update(action).map(Msg::XpubAirgap);
+        match airgap.outcome.take() {
+            Some(AirgapOutcome::Answer(answer)) => {
+                self.modal = None;
+                if let Answer::Xpubs(signer) = *answer {
+                    self.on_xpub_airgapped_signer(signer);
+                }
+                task
+            }
+            Some(AirgapOutcome::Cancelled) => {
+                self.modal = None;
+                task
+            }
+            None => task,
+        }
+    }
+
+    fn on_xpub_airgapped_signer(&mut self, signer: AirgapSigner) {
+        let network = self.network;
+        let fingerprint = signer.fingerprint;
+        let Some(key_id) = self.views.xpub.modal.as_ref().map(|modal| modal.key_id) else {
+            return;
+        };
+        let in_use = self
+            .app
+            .keys()
+            .iter()
+            .any(|(id, key)| *id != key_id && key.fingerprint() == Some(fingerprint));
+        let wrong_network = signer.keys.iter().any(|(_, xpub)| {
+            !views::xpub::check_key_network(
+                &DescriptorPublicKey::XPub(DescriptorXKey {
+                    origin: None,
+                    derivation_path: DerivationPath::master(),
+                    wildcard: Wildcard::None,
+                    xkey: *xpub,
+                }),
+                network,
+            )
+        });
+        let Some(modal) = self.views.xpub.modal_mut() else {
+            return;
+        };
+        if wrong_network {
+            modal.airgap_error = Some(AirgapError::WrongNetwork.to_string());
+        } else if in_use {
+            modal.airgap_error = Some(t!("device-already-used"));
+        } else {
+            debug!(
+                source = "airgapped",
+                fingerprint = %fingerprint,
+                vendor = %signer.vendor,
+                model = %signer.model,
+                "Scanned xpubs from QR signing device"
+            );
+            modal.select_airgapped_signer(signer);
+        }
     }
 
     fn on_xpub_toggle_options(&mut self) {
@@ -2496,7 +2658,13 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::navigate_back_target;
-    use crate::state::View;
+    use crate::state::{State, View};
+    use liana_connect::ws_business::{Wallet, WalletStatus};
+    use liana_gui::{
+        airgap::device::get_keys, app::state::airgap::AirgapModal, dir::LianaDirectory,
+    };
+    use miniscript::bitcoin::Network;
+    use uuid::Uuid;
 
     #[test]
     fn wallet_edit_and_keys_back_to_wallet_select() {
@@ -2505,5 +2673,53 @@ mod tests {
             Some(View::WalletSelect)
         );
         assert_eq!(navigate_back_target(View::Keys), Some(View::WalletSelect));
+    }
+
+    #[test]
+    fn a_wallet_notification_closes_the_qr_modal_with_the_xpub_modal() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let _runtime = runtime.enter();
+        let datadir = LianaDirectory::new(std::env::temp_dir().join(Uuid::new_v4().to_string()));
+        let mut state = State::new(Network::Regtest, datadir.clone());
+        let wallet = Wallet {
+            alias: "Test".to_owned(),
+            org: Uuid::new_v4(),
+            owner: Uuid::new_v4(),
+            id: Uuid::new_v4(),
+            status: WalletStatus::Validated,
+            template: None,
+            last_edited: None,
+            last_editor: None,
+            descriptor: None,
+            devices: None,
+        };
+        state
+            .backend
+            .wallets
+            .lock()
+            .unwrap()
+            .insert(wallet.id, wallet.clone());
+        state.app.selected_wallet = Some(wallet.id);
+        state.current_view = View::Xpub;
+        state
+            .views
+            .xpub
+            .open_modal(1, "Test".to_owned(), None, Network::Regtest);
+        let (airgap, _) = AirgapModal::new(
+            None,
+            "Test".to_owned(),
+            get_keys(Network::Regtest),
+            &datadir,
+            liana_ui::Variant::LianaBusiness,
+        )
+        .unwrap();
+        state.modal = Some(airgap);
+
+        let _ = state.on_backend_wallet(wallet.id);
+
+        assert!(state.views.xpub.modal.is_none());
+        assert!(state.modal.is_none());
     }
 }
