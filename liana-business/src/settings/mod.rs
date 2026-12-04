@@ -156,13 +156,20 @@ impl SettingsTrait for BusinessSettings {
                 })
                 .collect();
 
-            let devices: Vec<Device> = remote_settings
+            let remote_settings: Option<BusinessSettings> = remote_settings
                 .map(serde_json::from_value::<BusinessSettings>)
                 .transpose()
                 .unwrap_or_else(|e| {
                     tracing::warn!("Ignoring the stored settings: {e}");
                     None
-                })
+                });
+            let hide_buy_sell = remote_settings.as_ref().is_some_and(|settings| {
+                settings
+                    .wallets
+                    .iter()
+                    .any(|w| w.is_backend_wallet(&remote_backend.wallet_id()) && w.hide_buy_sell)
+            });
+            let devices: Vec<Device> = remote_settings
                 .map(|settings| settings.devices)
                 .unwrap_or_default();
 
@@ -218,6 +225,7 @@ impl SettingsTrait for BusinessSettings {
                     .with_devices(&devices)
                     .with_remote_backend_auth(auth_cfg)
                     .with_fiat_price_setting(fiat_price_setting)
+                    .with_hide_buy_sell(hide_buy_sell)
                     .load_hotsigners(&liana_dir, network)
                     .map_err(|e| SettingsError::Unexpected(e.to_string()))?,
             );
@@ -271,9 +279,17 @@ pub struct BusinessWalletSettings {
     pub remote_backend_auth: Option<AuthConfig>,
     #[serde(default)]
     pub fiat_price: Option<fiat::PriceSetting>,
+    #[serde(default)]
+    pub hide_buy_sell: bool,
 }
 
 impl BusinessWalletSettings {
+    pub fn is_backend_wallet(&self, wallet_id: &str) -> bool {
+        self.remote_backend_auth
+            .as_ref()
+            .is_some_and(|auth| auth.wallet_id == wallet_id)
+    }
+
     pub fn from_file<F>(
         network_dir: &NetworkDirectory,
         selecter: F,
@@ -349,5 +365,76 @@ impl WalletSettingsTrait for BusinessWalletSettings {
 
     fn provider_keys(&self) -> HashSet<Fingerprint> {
         BusinessWalletSettings::provider_keys(self)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use liana_gui::app::settings::AuthConfig;
+    use serde_json::json;
+
+    use crate::settings::{BusinessSettings, BusinessWalletSettings};
+
+    fn payload(hide_buy_sell: Option<bool>) -> serde_json::Value {
+        let mut wallet = json!({
+            "name": "Treasury",
+            "alias": null,
+            "descriptor_checksum": "abcdefgh",
+            "pinned_at": null,
+            "keys": [],
+            "hardware_wallets": [],
+            "remote_backend_auth": {
+                "email": "user@example.com",
+                "wallet_id": "wallet-1",
+                "user_id": "user-1",
+                "refresh_token": null
+            },
+            "fiat_price": null
+        });
+        if let Some(hide) = hide_buy_sell {
+            wallet["hide_buy_sell"] = json!(hide);
+        }
+        json!({ "wallets": [wallet] })
+    }
+
+    #[test]
+    fn parse_payload_without_hide_buy_sell() {
+        let settings: BusinessSettings = serde_json::from_value(payload(None)).unwrap();
+        assert!(!settings.wallets[0].hide_buy_sell);
+    }
+
+    #[test]
+    fn parse_payload_with_hide_buy_sell() {
+        let settings: BusinessSettings = serde_json::from_value(payload(Some(true))).unwrap();
+        assert!(settings.wallets[0].hide_buy_sell);
+        assert!(settings.wallets[0].is_backend_wallet("wallet-1"));
+        assert!(!settings.wallets[0].is_backend_wallet("wallet-2"));
+    }
+
+    #[test]
+    fn serialize_payload() {
+        let settings = BusinessSettings {
+            wallets: vec![BusinessWalletSettings {
+                name: "Treasury".to_string(),
+                alias: None,
+                descriptor_checksum: "abcdefgh".to_string(),
+                pinned_at: None,
+                keys: Vec::new(),
+                hardware_wallets: Vec::new(),
+                remote_backend_auth: Some(AuthConfig::new(
+                    "user-1".to_string(),
+                    "user@example.com".to_string(),
+                    "wallet-1".to_string(),
+                )),
+                fiat_price: None,
+                hide_buy_sell: true,
+            }],
+            devices: Vec::new(),
+        };
+        let value = serde_json::to_value(&settings).unwrap();
+        assert_eq!(value, payload(Some(true)));
+
+        let parsed: BusinessSettings = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&parsed).unwrap(), value);
     }
 }

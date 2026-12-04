@@ -8,7 +8,10 @@ use liana_gui::{
         cache::Cache,
         menu::Menu,
         message::Message,
-        settings::{fiat::PriceSetting, global::GlobalSettings, SettingsError, SettingsUI},
+        settings::{
+            fiat::PriceSetting, global::GlobalSettings, update_remote_settings, SettingsError,
+            SettingsUI,
+        },
         state::{
             export::ExportModal,
             settings::{export_progress, wallet::RegisterWalletModal},
@@ -25,9 +28,9 @@ use liana_gui::{
 use liana_i18n as i18n;
 use liana_ui::widget::{modal, Element};
 
-use super::{
+use crate::settings::{
     message::{Msg, Section},
-    views, BusinessSettings,
+    views, BusinessSettings, BusinessWalletSettings,
 };
 
 /// Business-specific settings UI.
@@ -92,6 +95,7 @@ impl SettingsUI<Msg> for BusinessSettingsUI {
             | Msg::EncryptWalletBackup(_)
             | Msg::FiatEnable(_)
             | Msg::FiatCurrencyEdited(_)
+            | Msg::ShowBuySell(_)
             | Msg::LanguageEdited(_) => Task::none(), // Handled in State::update()
         }
     }
@@ -103,7 +107,7 @@ impl SettingsUI<Msg> for BusinessSettingsUI {
             Some(Section::General) => {
                 let bc = crate::settings::BackendCurrency::try_from(self.fiat_setting.currency)
                     .unwrap_or_default();
-                views::general_view(self.fiat_setting.is_enabled, bc)
+                views::general_view(self.fiat_setting.is_enabled, bc, !self.wallet.hide_buy_sell)
             }
             Some(Section::About) => views::about_view(),
         }
@@ -126,6 +130,40 @@ impl SettingsUI<Msg> for BusinessSettingsUI {
         self.wallet = wallet;
         Task::none()
     }
+}
+
+async fn save_hide_buy_sell(
+    daemon: Arc<dyn Daemon + Sync + Send>,
+    wallet: Arc<Wallet>,
+    hide_buy_sell: bool,
+) -> Result<WalletChange, SettingsError> {
+    let auth = wallet
+        .remote_backend_auth
+        .clone()
+        .ok_or_else(|| SettingsError::Unexpected("Wallet without remote backend".to_string()))?;
+    update_remote_settings(daemon.as_ref(), |mut settings: BusinessSettings| {
+        match settings
+            .wallets
+            .iter_mut()
+            .find(|w| w.is_backend_wallet(&auth.wallet_id))
+        {
+            Some(entry) => entry.hide_buy_sell = hide_buy_sell,
+            None => settings.wallets.push(BusinessWalletSettings {
+                name: wallet.name.clone(),
+                alias: wallet.alias.clone(),
+                descriptor_checksum: wallet.descriptor_checksum.clone(),
+                pinned_at: wallet.pinned_at,
+                keys: Vec::new(),
+                hardware_wallets: Vec::new(),
+                remote_backend_auth: Some(auth.clone()),
+                fiat_price: None,
+                hide_buy_sell,
+            }),
+        }
+        settings
+    })
+    .await?;
+    Ok(WalletChange::HideBuySell(hide_buy_sell))
 }
 
 // Update handlers
@@ -197,6 +235,9 @@ impl State for BusinessSettingsUI {
             Msg::FiatCurrencyEdited(c) => view::Message::Settings(view::SettingsMessage::Fiat(
                 view::FiatMessage::CurrencyEdited(c.into()),
             )),
+            Msg::ShowBuySell(shown) => {
+                view::Message::Settings(view::SettingsMessage::ShowBuySell(shown))
+            }
             Msg::LanguageEdited(locale) => {
                 view::Message::Settings(view::SettingsMessage::LanguageEdited(locale))
             }
@@ -337,6 +378,15 @@ impl State for BusinessSettingsUI {
                     }
                     _ => Task::none(),
                 }
+            }
+            Message::View(view::Message::Settings(view::SettingsMessage::ShowBuySell(shown))) => {
+                let wallet = self.wallet.clone();
+                Task::perform(
+                    async move { save_hide_buy_sell(daemon, wallet, !shown).await },
+                    |res: Result<WalletChange, SettingsError>| {
+                        Message::WalletChanged(res.map_err(Into::into))
+                    },
+                )
             }
             Message::View(view::Message::Settings(view::SettingsMessage::LanguageEdited(
                 locale,

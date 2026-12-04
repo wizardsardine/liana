@@ -67,6 +67,7 @@ pub fn wallet_view(state: &BusinessSettingsUI) -> Element<'_, Msg> {
 pub fn general_view(
     fiat_enabled: bool,
     currency: crate::settings::BackendCurrency,
+    show_buy_sell: bool,
 ) -> Element<'static, Msg> {
     let header = header(Some(SETTING_MSG), Some(SectionKind::General.title()), None);
 
@@ -96,7 +97,11 @@ pub fn general_view(
 
     let fiat_card = card::simple(column![fiat, currency].spacing(VSpacing::L)).width(Length::Fill);
 
-    column![header, language_card, fiat_card]
+    let buy_sell_toggler = toggler_button(show_buy_sell, TogglerSize::Normal, Msg::ShowBuySell);
+    let buy_sell_card = card::simple(setting_row(t!("settings-buy-sell"), None, buy_sell_toggler))
+        .width(Length::Fill);
+
+    column![header, language_card, fiat_card, buy_sell_card]
         .spacing(VSpacing::L)
         .width(Length::Fill)
         .into()

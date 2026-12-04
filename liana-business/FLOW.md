@@ -625,7 +625,11 @@ from LianaSettings (liana-gui):
 
 The settings UI is implemented in `src/settings/ui.rs`, with three sections:
 
-- **General** - fiat price display and currency, saved on the backend
+- **General** - fiat price display and currency, saved on the backend, and the
+  toggle of the home page Buy and Sell buttons (`Msg::ShowBuySell`, shown by
+  default), saved as `hide_buy_sell` on the wallet's entry of the user's
+  settings blob (`update_remote_settings()`, the entry added when missing).
+  Until liana-backend serves the settings, the choice lasts for the session.
 - **Wallet** - the descriptor, register it on a signing device, export the
   encrypted descriptor backup (BIP138 `.bip138` file). There is no privacy mode
   in liana-business: the backup always stores the common derivation paths.
