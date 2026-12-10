@@ -93,37 +93,48 @@ Your own label always replaces it, as
 
 *The info icon says where a default label comes from.*
 
-| The coin is | It shows by default |
-| --- | --- |
-| Received from someone else | The label of its address |
-| The change of a payment to one recipient | The label of that payment |
-| The change of a payment to several recipients | The label of the transaction |
-| Moved to yourself from one coin | The label shown on that coin |
-| Consolidated from coins that all show the same label | That label |
-| Consolidated from coins whose labels differ | `(No label)` |
+A payjoin is a transaction that also spends coins from outside the wallet. In
+**Transactions**, Liana marks one with a **Payjoin** pill.
 
-| The transaction | It shows by default |
-| --- | --- |
-| Receives one payment | The label shown on the coin it creates |
-| Receives several payments | `(No label)` |
-| Pays one recipient | The label of that payment |
-| Pays several recipients | `(No label)` |
-| Moves coins to yourself | `(No label)`, while its new coins take one |
+| The coin is | It shows by default | Example |
+| --- | --- | --- |
+| Received from someone else, payjoin included | The label of its address | Address `Salary`: the coin shows `Salary` |
+| The change of a payment to one recipient | The label of that payment | Payment `Rent`: the change shows `Rent` |
+| The change of a payment to several recipients | The label of the transaction | Transaction `Payroll`: the change shows `Payroll` |
+| The change of a payjoin you sent | The label of the transaction | Transaction `Shop`: the change shows `Shop` |
+| Moved to yourself from one coin | The label shown on that coin | A `Salary` coin moved: the new coin shows `Salary` |
+| Consolidated from coins that all show the same label | That label | Two `Salary` coins: `Salary` |
+| Consolidated from coins whose labels differ | `(No label)` | A `Salary` coin and a `Rent` coin: `(No label)` |
+
+A payment to someone else gets no default label.
+
+| The transaction | It shows by default | Example |
+| --- | --- | --- |
+| Receives one payment | The label shown on the coin it creates | Address `Salary`: the transaction shows `Salary` |
+| Receives several payments | `(No label)` | Addresses `Salary` and `Bonus`: `(No label)` |
+| Pays one recipient | The label of that payment | Payment `Rent`: the transaction shows `Rent` |
+| Pays several recipients | `(No label)` | Payments `Rent` and `Gym`: `(No label)` |
+| Moves coins to yourself | `(No label)`, while its new coins take one | A `Salary` coin moved: the transaction shows `(No label)` |
 
 When you create a consolidation, the new coin gets a copy of its
-**Transaction label** as its own label, not as a default.
+**Transaction label** as its own label, not as a default. With
+**Transaction label** left empty, the new coin follows the consolidation rows
+of the table.
 
 A coin moved to yourself takes the label shown on the coin it spends, so a
-label travels down a whole chain of moves:
+label travels down a whole chain of moves. A `Salary` coin moved three times
+gives three new coins that all show `Salary`. Three cases change the chain:
 
 - **You label a coin in the chain:** The coins moved from it afterwards show
-  the new label.
+  the new label. Once you label one of the moved `Salary` coins `Savings`, the
+  coins moved from it show `Savings`.
 - **The chain goes through a consolidation:** The new coin follows the
   consolidation rows of the table. If the labels of the spent coins differ, it
   shows `(No label)`, and so do the coins moved from it.
 - **You change a label after the moves:** The new text travels down the whole
   chain, to the coins that already exist, until it reaches a coin that has its
-  own label.
+  own label. Once you relabel the first `Salary` coin `Wage`, the coins moved
+  from it show `Wage`, until the coin you labeled `Savings`.
 
 ## Edit or delete a label
 

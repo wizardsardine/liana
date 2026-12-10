@@ -374,13 +374,17 @@ see [Configure lianad](https://docs.lianawallet.com/developers/configuration/).
 
 #### Start lianad
 
+Check that your backend is running, because `lianad` does not start without
+it. Then start `lianad`:
+
 ```bash
 lianad --conf /home/user/lianad.toml
 ```
 
 `lianad` stays in the foreground and logs to standard output. It is ready when
 it logs `JSONRPC server started.` Run it under your service manager to keep it
-up.
+up. `lianad` needs its backend for as long as it runs, so keep the backend
+running too.
 
 Always pass `--conf`. Without it, `lianad` reads `~/.liana/liana.toml` on Linux
 or `~/Library/Application Support/Liana/liana.toml` on macOS.

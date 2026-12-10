@@ -127,6 +127,7 @@ Source: https://docs.lianawallet.com/devices/ledger/
 | **For a Segwit (P2WSH) wallet** | Bitcoin app 2.1.2 or later |
 | **For a Taproot (P2TR) wallet** | Bitcoin app 2.2.1 or later |
 | **Supported since** | [Liana 0.1](https://docs.lianawallet.com/changelog/0.1/) |
+| **Source code** | [LedgerHQ/app-bitcoin](https://github.com/LedgerHQ/app-bitcoin) |
 
 - [Nano S Plus](https://docs.lianawallet.com/devices/ledger/nano-s-plus/): Two buttons
 - [Nano X](https://docs.lianawallet.com/devices/ledger/nano-x/): Two buttons
@@ -199,6 +200,7 @@ Source: https://docs.lianawallet.com/devices/coldcard/
 | **For a Segwit (P2WSH) wallet** | Edge firmware 6.2.1 or later |
 | **For a Taproot (P2TR) wallet** | Edge firmware 6.3.3 or later |
 | **Supported since** | [Liana 5.0](https://docs.lianawallet.com/changelog/5.0/) |
+| **Source code** | [Coldcard/firmware](https://github.com/Coldcard/firmware) |
 
 - [Mk4](https://docs.lianawallet.com/devices/coldcard/mk4/): Keypad
 - [Mk5](https://docs.lianawallet.com/devices/coldcard/mk5/): Keypad
@@ -208,7 +210,9 @@ Source: https://docs.lianawallet.com/devices/coldcard/
 
 ### What is specific to Coldcard
 
-Liana needs Coldcard's Edge firmware, for now the only Coldcard firmware that
+Liana needs Coldcard's
+[Edge firmware](https://github.com/Coldcard/firmware#long-lived-branches), for
+now the only Coldcard firmware that
 supports [Miniscript](https://docs.lianawallet.com/learn/glossary/#miniscript). Edge versions end in `X` on
 the Mk4 and Mk5, and in `QX` on the Q.
 
@@ -290,6 +294,7 @@ Source: https://docs.lianawallet.com/devices/bitbox/
 | **For a Segwit (P2WSH) wallet** | 9.15.0 or later |
 | **For a Taproot (P2TR) wallet** | 9.21.0 or later |
 | **Supported since** | [Liana 3.0](https://docs.lianawallet.com/changelog/3.0/) |
+| **Source code** | [BitBoxSwiss/bitbox02-firmware](https://github.com/BitBoxSwiss/bitbox02-firmware) |
 
 - [BitBox02](https://docs.lianawallet.com/devices/bitbox/bitbox02/): Multi and Bitcoin-only, from Liana 3.0
 - [BitBox02 Nova](https://docs.lianawallet.com/devices/bitbox/bitbox02-nova/): Multi and Bitcoin-only, from Liana 12.0
@@ -366,6 +371,7 @@ Bluetooth.
 | **For a Segwit (P2WSH) wallet** | 1.0.30 or later |
 | **For a Taproot (P2TR) wallet** | Not supported |
 | **Supported since** | [Liana 6.0](https://docs.lianawallet.com/changelog/6.0/) |
+| **Source code** | [Blockstream/Jade](https://github.com/Blockstream/Jade) |
 
 - [Jade Classic](https://docs.lianawallet.com/devices/jade/jade/): Camera and battery
 - [Jade Plus](https://docs.lianawallet.com/devices/jade/jade-plus/): Larger screen, camera and battery
@@ -448,6 +454,7 @@ address.
 | **For a Segwit (P2WSH) wallet** | 1.8.0 or later |
 | **For a Taproot (P2TR) wallet** | 1.9.0 or later |
 | **Supported since** | [Liana 0.1](https://docs.lianawallet.com/changelog/0.1/) |
+| **Source code** | [cryptoadvance/specter-diy](https://github.com/cryptoadvance/specter-diy) |
 
 - [Specter DIY build](https://docs.lianawallet.com/devices/specter-diy/build/)
 
@@ -517,6 +524,7 @@ Maix Amigo, into signing devices. Liana never detects a Krux.
 | **For a Segwit (P2WSH) wallet** | 25.03.0 or later |
 | **For a Taproot (P2TR) wallet** | 25.03.0 or later |
 | **Supported since** | [Liana 11.0](https://docs.lianawallet.com/changelog/11.0/) |
+| **Source code** | [selfcustody/krux](https://github.com/selfcustody/krux) |
 
 - [Maix Amigo](https://docs.lianawallet.com/devices/krux/maix-amigo/)
 
