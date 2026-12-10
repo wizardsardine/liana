@@ -34,9 +34,23 @@ LICENCE = "https://creativecommons.org/licenses/by-sa/4.0/"
 # in a row.
 PAUSE = 5
 
-# Each guide, the title it takes when it copies several pages, and the pages.
+# Each guide, its title, and the pages it copies. Without a title, the guide
+# takes the title of its first page, and the other pages are its sections.
 GUIDES = {
+    "doc/LABELS.md": (None, ["guides/labels"]),
     "doc/RECOVER.md": (None, ["guides/recovery/recover-with-bitcoin-core"]),
+    "doc/SIGNING_DEVICES.md": (
+        None,
+        [
+            "devices",
+            "devices/ledger",
+            "devices/coldcard",
+            "devices/bitbox",
+            "devices/jade",
+            "devices/specter-diy",
+            "devices/krux",
+        ],
+    ),
     "doc/TRY.md": (None, ["guides/recovery/signet"]),
     "doc/USAGE.md": (
         "Start using Liana",
@@ -66,6 +80,8 @@ HEADING = re.compile(r"^(#{1,6}) (.+?)(?: \[#([^\]]+)\])?$")
 INLINE_CODE = re.compile(r"(`[^`]*`)")
 SITE_LINK = re.compile(r"\]\((/[^)\s]*)\)")
 ANCHOR_LINK = re.compile(r"\]\(#([^)\s]+)\)")
+# The tag that gives the first release a sentence holds for.
+MIN_VERSION = re.compile(r'<MinVersion v="([0-9.]+)" />')
 
 
 class Unsupported(Exception):
@@ -168,6 +184,7 @@ def parse(source):
             children.append(Line(f"{indent}{fence}{language}", code=True))
             continue
 
+        line = outside_code(line, MIN_VERSION, r"(Liana \1+)")
         match = TAG.match(line)
         if match:
             indent, closing, name, rest = match.groups()
@@ -479,16 +496,17 @@ def build(guide, title, pages, texts):
     rendered = []
     if title:
         rendered.append([Heading(1, title), *notice])
-    for page in pages:
+    for number, page in enumerate(pages):
         try:
             name, description, link, body = read_page(texts[page])
-            items = [Heading(2 if title else 1, name)]
-            if not title:
+            first = not title and not number
+            items = [Heading(1 if first else 2, name)]
+            if first:
                 items += notice
             if description:
                 items += [Line(description), Line("")]
             items += [Line(link), Line("")]
-            rendered.append(items + render(parse(body), shift=1 if title else 0))
+            rendered.append(items + render(parse(body), shift=0 if first else 1))
         except Unsupported as error:
             sys.exit(f"{page}: {error}")
     try:

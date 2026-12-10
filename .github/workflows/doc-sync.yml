@@ -7,7 +7,9 @@ on:
   pull_request:
     paths:
       - contrib/doc/**
+      - doc/LABELS.md
       - doc/RECOVER.md
+      - doc/SIGNING_DEVICES.md
       - doc/TRY.md
       - doc/USAGE.md
       - .github/workflows/doc-sync.yml
