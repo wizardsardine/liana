@@ -20,6 +20,28 @@ python3 contrib/doc/sync.py
 Commit the files it rewrites. The script needs Python 3.7 or later, and no
 package. It reads one page every five seconds, so a run takes about a minute.
 
+## Read a build of the documentation
+
+`--source` reads the pages from another address than the site, such as a build
+of a documentation change that is not online yet. It shows what that change
+does to the copies before it ships. In the documentation repository:
+
+```sh
+pnpm install --frozen-lockfile && pnpm build
+PORT=3000 pnpm preview
+```
+
+Then here:
+
+```sh
+python3 contrib/doc/sync.py --check --source http://localhost:3000
+```
+
+`--source file:///path/to/docs.lianawallet.com/out` reads the same build
+without a server, and without the pause between two pages. Commit copies
+written this way only once the site shows the change: the nightly check reads
+the site.
+
 ## The nightly check
 
 [`doc-sync.yml`](../../.github/workflows/doc-sync.yml) runs
