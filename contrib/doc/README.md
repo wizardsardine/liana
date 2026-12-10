@@ -17,7 +17,7 @@ python3 contrib/doc/sync.py
 ```
 
 Commit the files it rewrites. The script needs Python 3.7 or later, and no
-package.
+package. It reads one page every five seconds, so a run takes about a minute.
 
 ## The nightly check
 

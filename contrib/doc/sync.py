@@ -30,6 +30,10 @@ from typing import Optional
 SITE = "https://docs.lianawallet.com"
 LICENCE = "https://creativecommons.org/licenses/by-sa/4.0/"
 
+# Seconds between two requests: the site turns away a client that sends many
+# in a row.
+PAUSE = 5
+
 # Each guide, the title it takes when it copies several pages, and the pages.
 GUIDES = {
     "doc/RECOVER.md": (None, ["guides/recovery/recover-with-bitcoin-core"]),
@@ -436,11 +440,20 @@ def fetch(address):
     sys.exit(f"cannot read {address}: {failure}")
 
 
-def read_page(source, page):
-    """Fetch the Markdown of a page: its title, description, address and body."""
-    lines = (
-        fetch(f"{source.rstrip('/')}/md/{page}.md").replace("\r\n", "\n").split("\n")
-    )
+def fetch_pages(source):
+    """The Markdown of every page the guides copy, one request per page."""
+    pages = dict.fromkeys(page for _, names in GUIDES.values() for page in names)
+    remote = not source.startswith("file:")
+    for number, page in enumerate(pages):
+        if remote and number:
+            time.sleep(PAUSE)
+        pages[page] = fetch(f"{source.rstrip('/')}/md/{page}.md")
+    return pages
+
+
+def read_page(text):
+    """Split the Markdown of a page: its title, description, address and body."""
+    lines = text.replace("\r\n", "\n").split("\n")
     head = [line for line in lines[:6] if line]
     if len(head) < 2 or not head[0].startswith("# "):
         raise Unsupported("the page does not start with its title")
@@ -451,8 +464,8 @@ def read_page(source, page):
     return head[0][2:], description, link, lines[lines.index(link) + 1 :]
 
 
-def build(guide, title, pages, source):
-    """The text of a guide, from the pages it copies."""
+def build(guide, title, pages, texts):
+    """The text of a guide, from the Markdown of the pages it copies."""
     readme = posixpath.relpath(README, posixpath.dirname(guide))
     notice = [
         Line("> [!NOTE]"),
@@ -468,7 +481,7 @@ def build(guide, title, pages, source):
         rendered.append([Heading(1, title), *notice])
     for page in pages:
         try:
-            name, description, link, body = read_page(source, page)
+            name, description, link, body = read_page(texts[page])
             items = [Heading(2 if title else 1, name)]
             if not title:
                 items += notice
@@ -501,10 +514,11 @@ def main():
     )
     args = parser.parse_args()
 
+    texts = fetch_pages(args.source)
     stale = []
     for guide, (title, pages) in GUIDES.items():
         path = os.path.join(ROOT, guide)
-        expected = build(guide, title, pages, args.source)
+        expected = build(guide, title, pages, texts)
         current = ""
         if os.path.exists(path):
             with open(path, encoding="utf-8") as file:
