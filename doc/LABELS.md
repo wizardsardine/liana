@@ -8,9 +8,6 @@ where it came from. You can replace it with your own label at any time.
 
 A label you write yourself always takes priority over a default.
 
-To add, edit or back up labels in Liana, see [Add
-labels](https://docs.lianawallet.com/guides/labels/) in the documentation.
-
 ## Coins and payments
 
 A payment is one output of a transaction, as listed in the transaction details. Every
