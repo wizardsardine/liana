@@ -18,7 +18,8 @@ python3 contrib/doc/sync.py
 ```
 
 Commit the files it rewrites. The script needs Python 3.7 or later, and no
-package. It reads one page every five seconds, so a run takes about a minute.
+package. It reads one page every five seconds, so a run takes about a minute
+and a half.
 
 ## Read a build of the documentation
 
@@ -50,6 +51,8 @@ changes a copy, the script or the workflow. It fails when a copy differs
 from what the script would write, and it prints the difference. That happens
 when a page changed in the documentation, a Liana release included, since the
 pages carry the number of the current release, or when a copy was edited here.
+It also fails when the site does not answer after three tries, with
+`cannot read` and the address of the page: run it again later.
 The check pushes nothing and opens no pull request: update the copies as above,
 and open one.
 
