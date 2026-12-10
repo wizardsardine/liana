@@ -44,6 +44,7 @@ GUIDES = {
         None,
         [
             "devices",
+            "devices/hot-key",
             "devices/ledger",
             "devices/coldcard",
             "devices/bitbox",
@@ -58,6 +59,7 @@ GUIDES = {
         [
             "get-started/install",
             "get-started/verify-your-download",
+            "learn/reproducible-builds",
             "developers/run-lianad",
             "guides/descriptor-backup",
             "guides/refresh-coins",
