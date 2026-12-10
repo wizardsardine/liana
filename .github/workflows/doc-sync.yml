@@ -14,6 +14,10 @@ on:
       - doc/USAGE.md
       - .github/workflows/doc-sync.yml
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
 permissions:
   contents: read
 
