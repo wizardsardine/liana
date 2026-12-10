@@ -1,0 +1,28 @@
+name: Documentation copy
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - contrib/doc/**
+      - doc/RECOVER.md
+      - doc/TRY.md
+      - doc/USAGE.md
+      - .github/workflows/doc-sync.yml
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    # The nightly run is for this repository, not for its forks.
+    if: github.event_name != 'schedule' || github.repository == 'wizardsardine/liana'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      # Fails when a guide differs from the documentation: contrib/doc/README.md says what to do.
+      - name: Check the guides copied from the documentation
+        run: python3 contrib/doc/sync.py --check
