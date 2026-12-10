@@ -23,6 +23,7 @@ import posixpath
 import re
 import sys
 import time
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 from typing import Optional
@@ -72,6 +73,22 @@ README = "contrib/doc/README.md"
 ALERTS = {"error": "CAUTION", "warn": "WARNING", "tip": "TIP", "info": "NOTE"}
 # Components that only group what they hold.
 WRAPPERS = {"Steps", "Step", "Accordions"}
+# The attributes each component may carry. The copy drops those no renderer
+# reads, which only style the site: the size of an image, the tab a reader
+# picked.
+ATTRIBUTES = {
+    "Accordion": {"title"},
+    "Accordions": set(),
+    "Callout": {"type", "title"},
+    "Card": {"title", "href"},
+    "Cards": set(),
+    "Figure": {"src", "alt", "caption", "width", "height"},
+    "Step": set(),
+    "Steps": set(),
+    "Tab": {"value"},
+    "Tabs": {"items", "groupId", "persist"},
+    "Video": {"src", "caption"},
+}
 
 FENCE = re.compile(r"^(\s*)(`{3,}|~{3,})\s*(\S*)\s*(.*)$")
 TAG = re.compile(r"^(\s*)<(/?)([A-Z][A-Za-z]*)(.*)$")
@@ -198,6 +215,10 @@ def parse(source):
                 continue
             alone = rest.endswith("/>")
             attributes = read_attributes(name, rest[: -2 if alone else -1])
+            unknown = set(attributes) - ATTRIBUTES.get(name, set(attributes))
+            if unknown:
+                unknown = ", ".join(sorted(unknown))
+                raise Unsupported(f"<{name}> has an unknown attribute: {unknown}")
             node = Component(name, attributes, indent)
             children.append(node)
             if not alone:
@@ -531,6 +552,8 @@ def main():
         help="read the pages from another address, such as a local build (file://...)",
     )
     args = parser.parse_args()
+    if urllib.parse.urlsplit(args.source).scheme not in ("http", "https", "file"):
+        parser.error("--source takes an address, such as file:///path/to/out")
 
     texts = fetch_pages(args.source)
     stale = []
@@ -558,10 +581,13 @@ def main():
                 file.write(expected)
             print(f"{guide}: updated")
     if stale:
-        sys.exit(
+        # Printed with the diffs: a CI log can show a line of the error output
+        # before lines printed earlier.
+        print(
             f"Out of date: {', '.join(stale)}."
             f" Run `python3 contrib/doc/sync.py` and commit the result."
         )
+        sys.exit(1)
 
 
 if __name__ == "__main__":

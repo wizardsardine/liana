@@ -73,8 +73,9 @@ Markdown:
 A sentence that names a component, such as "the tab" or "the accordion", stays
 as the page wrote it.
 
-The script stops on a component it does not know, so a page is never copied
-with a piece missing. Give the component a Markdown form in `RENDERERS`.
+The script stops on a component, or an attribute of a component, it does not
+know, so a page is never copied with a piece missing. Give the component a
+Markdown form in `RENDERERS`, and list its attributes in `ATTRIBUTES`.
 
 ## Copy another guide
 
