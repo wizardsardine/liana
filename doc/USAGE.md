@@ -1,212 +1,922 @@
 # Start using Liana
 
-This documents how to install and start using Liana. If you just want to quickly try Liana on
-Bitcoin Signet, check out [this guide](TRY.md) instead.
+> [!NOTE]
+> This file is a copy of the [Liana documentation](https://docs.lianawallet.com/). Do not edit it: [`contrib/doc/README.md`](../contrib/doc/README.md) says how to update it. Its text is under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
+## Install Liana
 
-### Installing the software
+Download Liana for Linux, macOS, or Windows, and install it.
 
-The recommended installation method for regular users is to download [an executable software release
-from our website](https://wizardsardine.com/liana/). If you prefer to build the project from source,
-see [`BUILD.md`](BUILD.md) instead.
+Source: https://docs.lianawallet.com/get-started/install/
 
-We recommend you verify the software you downloaded against a PGP signature made by Edouard Paris
-using his key `5B63F3B97699C7EEF3B040B19B7F629A53E77B83`. For now the PGP signatures for the
-binaries downloaded on our website are only available on the [Github release
-page](https://github.com/wizardsardine/liana/releases). Find the `.asc` file in the list
-corresponding to the binary you downloaded. Edouard's key is available elsewhere for cross-checking,
-such as on [his personal website](https://edouard.paris).
+### Download Liana
 
-For Arch users, a `liana-bin` is also available at the [AUR](https://aur.archlinux.org/). You can
-install it using your favourite wrapper (eg `paru -S liana-bin` or `yay -S liana-bin`), or manually:
+#### Open the download window
+
+Go to [lianawallet.com/community](https://lianawallet.com/community/) and
+select **Download Liana**.
+
+[Video: Enter lianawallet.com/community in the address bar, then select Download Liana. The site shows one card per operating system.](https://docs.lianawallet.com/videos/get-started/open-download-window.mp4)
+
+#### Select your operating system
+
+Select the card for your computer.
+
+* **Linux**
+
+  The Linux card opens a second window, with one card per kind of distribution.
+  Select **Debian-based** to save `liana-16.0-1_amd64.deb`, for Ubuntu and
+  the distributions built on Debian. **Other distributions** saves an archive for
+  any 64-bit Intel or AMD Linux. **Arch-based** opens the `liana-bin` package on
+  the AUR.
+
+* **macOS**
+
+  Your browser saves `liana-16.0-macos.dmg`.
+
+* **Windows**
+
+  Your browser saves `liana-16.0.exe`.
+
+> [!CAUTION]
+> **Verify the file before you open it**
+>
+> A fake copy of Liana can steal your bitcoin. Follow
+> [Verify your download](https://docs.lianawallet.com/get-started/verify-your-download/) first, then come
+> back to install.
+
+### Install the verified file
+
+#### Linux
+
+The Debian package needs Ubuntu 22.04, Debian 12, or a later version. On an
+older system, [build Liana from source](https://docs.lianawallet.com/developers/build-from-source/).
+
+##### Install the package
+
+Open a terminal in the folder that holds the file, then run:
+
+```bash
+sudo dpkg -i liana-16.0-1_amd64.deb
+```
+
+With the **Other distributions** archive, extract it instead, and run
+`liana-gui` from the extracted folder. It needs `libudev.so.1`, the udev
+library, to talk to signing devices over USB.
+
+With **Arch-based**, build and install the `liana-bin` package from the AUR
+instead:
+
 ```bash
 git clone https://aur.archlinux.org/liana-bin.git
 cd liana-bin
-cat PKGBUILD # Review the PKGBUILD script
 makepkg -si
 ```
 
-#### A note on Linux binaries and glibc version
+`makepkg` downloads the Debian package and checks it against the hash on the
+`sha256sums` line of `PKGBUILD`. Before you run it, compare that hash with the
+line of `liana-16.0-1_amd64.deb` in the hash list whose signature you
+checked in
+[Verify your download](https://docs.lianawallet.com/get-started/verify-your-download/#verify-the-signature-of-the-hash-list).
+An AUR helper runs the same steps, with `paru`:
 
-*Skip this section if you are not running Linux or don't plan on using a released binary.*
-
-The Linux binaries link against `glibc` version `2.31`. This means you can't run a released Linux
-binary if your system has an older glibc. This is the case most notably of Ubuntu 18 (Bionic) and
-below, and Debian 10 (Buster) and below.
-
-The simplest workaround is to simply build the project yourself. Fear not, it's really trivial if
-you are a Linux user. Instructions [here](BUILD.md).
-
-See [this issue](https://github.com/wizardsardine/liana/issues/414) for details.
-
-#### Apple, Windows, codesigned and notarized binaries
-
-We distribute both a non-codesigned and a codesigned-and-notarized MacOS application, as disk images
-(`liana-<version>-macos-noncodesigned.dmg` and `liana-<version>-macos.dmg`). Open the disk image and
-drag the application to your `Applications` folder. To run the non-codesigned app, see [this Apple support
-guide](https://support.apple.com/en-us/HT202491) (section "If you want to open an app that hasn’t
-been notarized or is from an unidentified developer").
-
-On Windows we distribute an installer, both non-codesigned and codesigned
-(`liana-<version>-setup-noncodesigned.exe` and `liana-<version>-setup.exe`). Run it to install Liana under
-`Program Files` with a Start Menu shortcut; it can be removed from "Apps & features" like any other
-program. The installer asks nothing: after the Windows elevation prompt it copies the files and
-starts Liana. Installing a newer version over an existing one upgrades it in place.
-
-
-### Starting the software
-
-You will most likely want to use the graphical user interface. Start the software you just installed
-in the previous section. This will start the "installer": a configuration wizard for your Liana
-wallet.
-
-The installer will guide you through a few steps:
-- Configuring the policy for your wallet:
-  - Set the key(s) which should be able to spend immediately
-  - Set how many recovery path(s) you want, and set the lockup period
-- Making sure your backup your descriptor and register it on your signing device
-- Configuring the connection to the Bitcoin network
-
-Once you've been through these steps, your Liana wallet will open.
-
-You might have to wait for Bitcoin Core to perform its initial block download. When using Liana, the
-connection to the Bitcoin network is established by using a full node. This means you are fully
-sovereign: you are not trusting a third party to get your onchain data. This does come with a
-drawback: you have to wait for Bitcoin Core to download and validate the historical block chain. But
-fear not! This is just a one time cost. Also, the full node is pruned so it will not use more than
-20GB of disk space.
-
-#### Using the daemon
-
-Liana can be run as a headless server using the `lianad` program.
-
-As a Bitcoin wallet, Liana needs to be able to connect to the Bitcoin network,
-which is currently possible through the Bitcoin Core daemon (`bitcoind`) or an Electrum server.
-
-The chosen Bitcoin backend must be available while Liana is running.
-
-If using `bitcoind`, it must be running on your machine for the desired network (mainnet, signet, testnet, testnet4 or
-regtest). Note that testnet4 will only be available if Bitcoin Core version 28.0 or later is used. It may be pruned 
-(this may affect block chain rescans) up to the maximum (around 550MB of blocks).
-
-The minimum supported version of Bitcoin Core is `24.0.1` (if you want to use Taproot it's `26.0`).
-If you don't have Bitcoin Core installed on your machine yet, you can download it
-[here](https://bitcoincore.org/en/download/).
-
-You can use the `liana-cli` program to send commands to it. It will need the path to the same
-configuration as the daemon. You can find a full documentation of the JSONRPC API exposed by
-`lianad` at [`API.md`](API.md). For instance:
+```bash
+paru -S liana-bin
 ```
-$ liana-cli --conf ./signet_config.toml getinfo
+
+Or with `yay`:
+
+```bash
+yay -S liana-bin
+```
+
+Before the helper builds, check the `PKGBUILD` it downloads in the same way.
+
+##### Open Liana
+
+Select **Liana** in your application menu, or run this command in a terminal:
+
+```bash
+liana-gui
+```
+
+Liana opens on its **Welcome** screen.
+
+#### macOS
+
+##### Open the disk image
+
+Open `liana-16.0-macos.dmg`. macOS opens a Finder window that holds
+`Liana.app` and a shortcut to your **Applications** folder.
+
+##### Move Liana to Applications
+
+Drag `Liana.app` onto the **Applications** shortcut in that window.
+
+##### Open Liana
+
+Open `Liana.app` from your **Applications** folder. Liana opens on its **Welcome** screen.
+
+#### Windows
+
+##### Move the file to a permanent folder
+
+Move `liana-16.0.exe` out of your downloads, for example to your desktop.
+Liana for Windows has no installer and runs from that file.
+
+##### Open Liana
+
+Open `liana-16.0.exe`. Liana opens on its **Welcome** screen.
+
+### Next steps
+
+- [Create your first wallet](https://docs.lianawallet.com/get-started/first-wallet/): Select a template, add your keys, and set the timelock.
+
+## Verify your download
+
+Check that the file you downloaded is the file Wizardsardine published.
+
+Source: https://docs.lianawallet.com/get-started/verify-your-download/
+
+Run these commands before you open the file you downloaded.
+
+### You will need
+
+Put these three files in the same folder:
+
+- The Liana file you downloaded in [Install Liana](https://docs.lianawallet.com/get-started/install/).
+- `liana-16.0-shasums.txt`, the list of hashes.
+- `liana-16.0-shasums.txt.asc`, the signature of that list.
+
+Both text files are in the **Assets** list of the
+[Liana 16.0 release on GitHub](https://github.com/wizardsardine/liana/releases/tag/v16.0).
+
+You also need GnuPG. Run this command in a terminal:
+
+```bash
+gpg --version
+```
+
+If the terminal does not find the command, install GnuPG from
+[gnupg.org](https://gnupg.org/download/). On Windows, the package is Gpg4win.
+
+> [!CAUTION]
+> **Do not open the file until every check passes**
+>
+> A modified copy of Liana can steal your bitcoin. If a check fails, delete the
+> files and download them again.
+
+### Check the hash and the signature
+
+#### Open a terminal in the folder
+
+Open a terminal, or PowerShell on Windows, and move to the folder that holds the
+three files. In this example, they are in `~/Downloads`.
+
+```bash
+cd ~/Downloads
+```
+
+#### Check the hash of your file
+
+* **Linux**
+
+  ```bash
+  sha256sum --check --ignore-missing liana-16.0-shasums.txt
+  ```
+
+  *Expected output*
+
+  ```txt
+  liana-16.0-1_amd64.deb: OK
+  ```
+
+  `FAILED` or `no file was verified` means the check did not pass.
+
+  With the **Arch-based** package from the AUR, you have no file to check yet, so
+  skip this step. Once you have verified the signature of the list, check that its
+  hash for `liana-16.0-1_amd64.deb` matches the one in the
+  `PKGBUILD`, as [Install Liana](https://docs.lianawallet.com/get-started/install/#install-the-verified-file)
+  describes.
+
+* **macOS**
+
+  ```bash
+  shasum -a 256 --check --ignore-missing liana-16.0-shasums.txt
+  ```
+
+  *Expected output*
+
+  ```txt
+  liana-16.0-macos.dmg: OK
+  ```
+
+  `FAILED` or `no file was verified` means the check did not pass.
+
+* **Windows**
+
+  ```powershell
+  $hash = (Get-FileHash .\liana-16.0.exe -Algorithm SHA256).Hash.ToLower()
+  Select-String -Path .\liana-16.0-shasums.txt -Pattern "$hash  liana-16.0.exe" -SimpleMatch
+  ```
+
+  PowerShell prints the line of the list that matches your file. `<line>` is its
+  position in the list, and `<hash>` is the SHA-256 hash of your file:
+
+  *Expected output*
+
+  ```txt
+  liana-16.0-shasums.txt:<line>:<hash>  liana-16.0.exe
+  ```
+
+  If PowerShell prints nothing, the hash does not match.
+
+#### Import the signing key
+
+Edouard Paris signs the Liana releases. Import his key from the
+`keys.openpgp.org` keyserver.
+
+```bash
+gpg --keyserver hkps://keys.openpgp.org --recv-keys 5B63F3B97699C7EEF3B040B19B7F629A53E77B83
+```
+
+*Expected output*
+
+```txt
+gpg: key 9B7F629A53E77B83: public key "Edouard Paris (reine des reines) <m@edouard.paris>" imported
+gpg: Total number processed: 1
+gpg:               imported: 1
+```
+
+If GnuPG later reports that this key has expired, fetch its new expiry date
+from the keyserver:
+
+```bash
+gpg --keyserver hkps://keys.openpgp.org --refresh-keys 5B63F3B97699C7EEF3B040B19B7F629A53E77B83
+```
+
+#### Verify the signature of the hash list
+
+```bash
+gpg --verify liana-16.0-shasums.txt.asc liana-16.0-shasums.txt
+```
+
+*End of the expected output*
+
+```txt
+gpg: Good signature from "Edouard Paris (reine des reines) <m@edouard.paris>" [unknown]
+gpg: WARNING: This key is not certified with a trusted signature!
+gpg:          There is no indication that the signature belongs to the owner.
+Primary key fingerprint: 5B63 F3B9 7699 C7EE F3B0  40B1 9B7F 629A 53E7 7B83
+     Subkey fingerprint: 4730 DDCC 64DF AEC1 6CEF  EB5B E65F 7A08 9C20 DC8F
+```
+
+Read three lines of that output:
+
+- **Good signature:** Nobody altered the hash list after Edouard Paris signed
+  it. `BAD signature` means someone altered the list. Delete the files.
+- **WARNING:** GnuPG prints it for every key you have not marked as trusted. It
+  is not a failure.
+- **Primary key fingerprint:** Compare it with the fingerprint on the
+  [security page of lianawallet.com](https://lianawallet.com/security/) and in
+  the repository's
+  [`SECURITY.md`](https://github.com/wizardsardine/liana/blob/master/SECURITY.md).
+  The 40 characters must be identical.
+
+### Next steps
+
+- [Install Liana](https://docs.lianawallet.com/get-started/install/#install-the-verified-file): Install the file you verified, then open Liana.
+
+## Run lianad
+
+Start the Liana daemon without a window on Bitcoin Core or an Electrum server, check that it answers, and open its wallet in Liana.
+
+Source: https://docs.lianawallet.com/developers/run-lianad/
+
+### You will need
+
+- **Linux or macOS:** The Linux and macOS release archives contain `lianad` and
+  `liana-cli`. You can also
+  [build them from source](https://docs.lianawallet.com/developers/build-from-source/). On Windows,
+  `lianad` serves no JSON-RPC API and `liana-cli` does not exist. The `lianad`
+  that `liana-gui` runs inside itself serves none either, so start `lianad` on
+  its own, as this page shows.
+- **The descriptor:** The wallet's descriptor on one line, checksum included,
+  for the configuration file. Copy it from **Settings** > **Wallet** in Liana,
+  or from the `daemon.toml` that Liana wrote for the wallet. Wizardsardine does
+  not recommend keeping this plain-text descriptor as a backup, for privacy.
+  Whoever reads it sees your balance, your history and your timelocks, as
+  [The descriptor is private, not secret](https://docs.lianawallet.com/learn/descriptors/#the-descriptor-is-private-not-secret)
+  explains.
+- **A backend:** [Bitcoin Core](https://bitcoincore.org/en/download/) 24.0.1
+  or later (26.0 or later for a Taproot descriptor, 28.0 or later on
+  `testnet4`), or an Electrum server. Run Bitcoin Core on the same machine and
+  under the same user as `lianad`, as
+  [Connect Bitcoin Core](https://docs.lianawallet.com/developers/configuration/#connect-bitcoin-core)
+  explains. A pruned Bitcoin Core works, with
+  [limits on rescans](https://docs.lianawallet.com/learn/backends/#what-pruning-costs-you).
+
+### Start lianad on your descriptor
+
+#### Write the configuration file
+
+Save the file for your backend as `lianad.toml`. Write absolute paths, because
+`lianad` does not expand `~`.
+
+* **Bitcoin Core**
+
+  *lianad.toml*
+
+  ```toml
+  data_directory = "/home/user/.lianad"
+  main_descriptor = "<your descriptor>"
+
+  [bitcoin_config]
+  network = "bitcoin"
+
+  [bitcoind_config]
+  addr = "127.0.0.1:8332"
+  cookie_path = "/home/user/.bitcoin/.cookie"
+  ```
+
+  Set `addr` to the IP address and RPC port of Bitcoin Core, port `8332` on
+  mainnet. Write an IP address, because `lianad` rejects a hostname such as
+  `localhost`. Set `cookie_path` to the `.cookie` file in Bitcoin Core's data
+  directory.
+
+* **Electrum server**
+
+  *lianad.toml*
+
+  ```toml
+  data_directory = "/home/user/.lianad"
+  main_descriptor = "<your descriptor>"
+
+  [bitcoin_config]
+  network = "bitcoin"
+
+  [electrum_config]
+  addr = "ssl://electrum.example.com:50002"
+  ```
+
+  Keep the `ssl://` prefix for a TLS connection. Without a prefix, `lianad`
+  connects over plain TCP.
+
+Set `network` to the network of your wallet: `bitcoin` for mainnet, or
+`testnet`, `testnet4`, `signet` or `regtest`. The descriptor's keys (`xpub` on
+mainnet, `tpub` elsewhere) and the backend must be on that network, or
+`lianad` refuses to start.
+
+Set `data_directory`. Without it, `lianad` uses the folder Liana keeps for its
+own mainnet wallets, `~/.liana/bitcoin` on Linux or
+`~/Library/Application Support/Liana/bitcoin` on macOS. For every other key,
+see [Configure lianad](https://docs.lianawallet.com/developers/configuration/).
+
+#### Start lianad
+
+```bash
+lianad --conf /home/user/lianad.toml
+```
+
+`lianad` stays in the foreground and logs to standard output. It is ready when
+it logs `JSONRPC server started.` Run it under your service manager to keep it
+up.
+
+Always pass `--conf`. Without it, `lianad` reads `~/.liana/liana.toml` on Linux
+or `~/Library/Application Support/Liana/liana.toml` on macOS.
+
+#### Check that lianad answers
+
+Run `getinfo` with the same file, as the user who started `lianad`, since
+`lianad` restricts its socket to that user:
+
+```bash
+liana-cli --conf /home/user/lianad.toml getinfo
+```
+
+*Output, trimmed*
+
+```json
 {
   "result": {
-    "block_height": 3083,
-    "descriptors": {
-      "main": {
-        "change_desc": "wsh(or_i(and_v(v:thresh(1,pkh([b883f127/48'/1'/2'/2']tpubDEP7MLK6TGe1EWhKGpMWdQQCvMmS6pRjCyN7PW24afniPJYdfeMMUb2fau3xTku6EPgA68oGuR4hSCTUpu2bqaoYrLn2UmhkytXXSzxcaqt/1/*),a:pkh([636adf3f/48'/1'/2'/2']tpubDFnPUtXZhnftEFD5vg4LfVoApf5ZVB8Nkrf8CNe9pT9j1EEPXssJnMgAjmvbTChHugnkfVfsmGafFnE6gwoifJNybSasAJ316dRpsP86EFb/1/*),a:pkh([b883f127/48'/1'/3'/2']tpubDFPMBua4idthySDayX1GxgXgPbpaEVfU7GwMc1HAfneknhqov5syrNuq4NVdSVWa2mPVP3BD6f2pGB98pMsbnVvWqrxcLgwv9PbEWyLJ6cW/1/*)),older(20)),or_i(and_v(v:pkh([636adf3f/48'/1'/1'/2']tpubDDvF2khuoBBj8vcSjQfa7iKaxsQZE7YjJ7cJL8A8eaneadMPKbHSpoSr4JD1F5LUvWD82HCxdtSppGfrMUmiNbFxrA2EHEVLnrdCFNFe75D/1/*),older(19)),or_d(multi(2,[636adf3f/48'/1'/0'/2']tpubDEE9FvWbG4kg4gxDNrALgrWLiHwNMXNs8hk6nXNPw4VHKot16xd2251vwi2M6nsyQTkak5FJNHVHkCcuzmvpSbWHdumX3DxpDm89iTfSBaL/1/*,[b883f127/48'/1'/0'/2']tpubDET11c81MZjJvsqBikGXfn1YUzXofoYQ4HkueCrH7kE94MYkdyBvGzyikBd2KrcBAFZWDB6nLmTa8sJ381rWSQj8qFvqiidxqn6aQv1wrJw/1/*),and_v(v:pkh([b883f127/48'/1'/1'/2']tpubDEA6SKh5epTZXebgZtcNxpLj6CeZ9UhgHGoGArACFE7QHCgx76vwkzJMP5wQ9yYEc6g9qSGW8EVzn4PhRxiFz1RUvAXBg7txFnvZFv62uFL/1/*),older(18))))))#056xvvp3",
-        "multi_desc": "wsh(or_i(and_v(v:thresh(1,pkh([b883f127/48'/1'/2'/2']tpubDEP7MLK6TGe1EWhKGpMWdQQCvMmS6pRjCyN7PW24afniPJYdfeMMUb2fau3xTku6EPgA68oGuR4hSCTUpu2bqaoYrLn2UmhkytXXSzxcaqt/<0;1>/*),a:pkh([636adf3f/48'/1'/2'/2']tpubDFnPUtXZhnftEFD5vg4LfVoApf5ZVB8Nkrf8CNe9pT9j1EEPXssJnMgAjmvbTChHugnkfVfsmGafFnE6gwoifJNybSasAJ316dRpsP86EFb/<0;1>/*),a:pkh([b883f127/48'/1'/3'/2']tpubDFPMBua4idthySDayX1GxgXgPbpaEVfU7GwMc1HAfneknhqov5syrNuq4NVdSVWa2mPVP3BD6f2pGB98pMsbnVvWqrxcLgwv9PbEWyLJ6cW/<0;1>/*)),older(20)),or_i(and_v(v:pkh([636adf3f/48'/1'/1'/2']tpubDDvF2khuoBBj8vcSjQfa7iKaxsQZE7YjJ7cJL8A8eaneadMPKbHSpoSr4JD1F5LUvWD82HCxdtSppGfrMUmiNbFxrA2EHEVLnrdCFNFe75D/<0;1>/*),older(19)),or_d(multi(2,[636adf3f/48'/1'/0'/2']tpubDEE9FvWbG4kg4gxDNrALgrWLiHwNMXNs8hk6nXNPw4VHKot16xd2251vwi2M6nsyQTkak5FJNHVHkCcuzmvpSbWHdumX3DxpDm89iTfSBaL/<0;1>/*,[b883f127/48'/1'/0'/2']tpubDET11c81MZjJvsqBikGXfn1YUzXofoYQ4HkueCrH7kE94MYkdyBvGzyikBd2KrcBAFZWDB6nLmTa8sJ381rWSQj8qFvqiidxqn6aQv1wrJw/<0;1>/*),and_v(v:pkh([b883f127/48'/1'/1'/2']tpubDEA6SKh5epTZXebgZtcNxpLj6CeZ9UhgHGoGArACFE7QHCgx76vwkzJMP5wQ9yYEc6g9qSGW8EVzn4PhRxiFz1RUvAXBg7txFnvZFv62uFL/<0;1>/*),older(18))))))#yl5jehy9",
-        "receive_desc": "wsh(or_i(and_v(v:thresh(1,pkh([b883f127/48'/1'/2'/2']tpubDEP7MLK6TGe1EWhKGpMWdQQCvMmS6pRjCyN7PW24afniPJYdfeMMUb2fau3xTku6EPgA68oGuR4hSCTUpu2bqaoYrLn2UmhkytXXSzxcaqt/0/*),a:pkh([636adf3f/48'/1'/2'/2']tpubDFnPUtXZhnftEFD5vg4LfVoApf5ZVB8Nkrf8CNe9pT9j1EEPXssJnMgAjmvbTChHugnkfVfsmGafFnE6gwoifJNybSasAJ316dRpsP86EFb/0/*),a:pkh([b883f127/48'/1'/3'/2']tpubDFPMBua4idthySDayX1GxgXgPbpaEVfU7GwMc1HAfneknhqov5syrNuq4NVdSVWa2mPVP3BD6f2pGB98pMsbnVvWqrxcLgwv9PbEWyLJ6cW/0/*)),older(20)),or_i(and_v(v:pkh([636adf3f/48'/1'/1'/2']tpubDDvF2khuoBBj8vcSjQfa7iKaxsQZE7YjJ7cJL8A8eaneadMPKbHSpoSr4JD1F5LUvWD82HCxdtSppGfrMUmiNbFxrA2EHEVLnrdCFNFe75D/0/*),older(19)),or_d(multi(2,[636adf3f/48'/1'/0'/2']tpubDEE9FvWbG4kg4gxDNrALgrWLiHwNMXNs8hk6nXNPw4VHKot16xd2251vwi2M6nsyQTkak5FJNHVHkCcuzmvpSbWHdumX3DxpDm89iTfSBaL/0/*,[b883f127/48'/1'/0'/2']tpubDET11c81MZjJvsqBikGXfn1YUzXofoYQ4HkueCrH7kE94MYkdyBvGzyikBd2KrcBAFZWDB6nLmTa8sJ381rWSQj8qFvqiidxqn6aQv1wrJw/0/*),and_v(v:pkh([b883f127/48'/1'/1'/2']tpubDEA6SKh5epTZXebgZtcNxpLj6CeZ9UhgHGoGArACFE7QHCgx76vwkzJMP5wQ9yYEc6g9qSGW8EVzn4PhRxiFz1RUvAXBg7txFnvZFv62uFL/0/*),older(18))))))#v3g9rzum"
-      }
-    },
-    "network": "regtest",
+    "block_height": 967000,
+    "network": "bitcoin",
     "rescan_progress": null,
     "sync": 1.0,
-    "version": "1.0.0"
+    "version": "16.0"
   }
 }
 ```
 
-A sample configuration file is available [here](../contrib/lianad_config_example.toml). Notably you
-will need to generate an output descriptor. The easiest way to achieve it is to use the Liana GUI's
-installer (see above).
+Check two fields, and see [`getinfo`](https://docs.lianawallet.com/developers/json-rpc-api/#getinfo) for
+the others:
 
-Note also that you might connect the GUI to a running `lianad`. If the GUI detects a daemon is
-already running, it will plug to it and communicate through the JSONRPC API.
+- **`network`:** The network of your file.
+- **`sync`:** Reaches `1.0` once Bitcoin Core has validated the whole chain,
+  and stays lower while it syncs. With an Electrum server, it is always `1.0`.
 
+If `liana-cli` prints `Could not connect to`, follow
+[Fix a connection failure](https://docs.lianawallet.com/developers/liana-cli/#fix-a-connection-failure).
 
-### Wallet usage tips and tricks
+### Rescan an existing wallet on Bitcoin Core
 
-#### Script descriptor backup
+With Bitcoin Core, `lianad` only sees transactions from about the block
+Bitcoin Core had reached when `lianad` first started. Coins the wallet
+received earlier do not show until you rescan from a date before its first
+transaction:
 
-In Bitcoin, the conditions for spending a certain amount of coins are expressed using
-[Script](https://en.bitcoin.it/wiki/Script). In order to be able to recover your coins, you need to
-back up both:
-- The Script template, in the form of a standard [Output Script
-  Descriptor](https://github.com/bitcoin/bips/blob/master/bip-0380.mediawiki)
-- The private key(s) corresponding to the public key(s) used in the Script
-
-By so doing, any software that understands the Output Script Descriptor standard will be able to
-retrieve your coins. By using your private key(s) you would then be able to sign a transaction spending
-them.
-
-But **without the descriptor you won't be able to recover from your backup**. Note however it is
-simpler to have redundancy for your descriptor backup. A thief getting access to it would be able to
-learn your balance (and transaction history), but **would not be able to steal your funds**.
-Therefore you may afford a greater number of backups of your descriptor(s) and using less secure
-mediums than for storing your private key(s).
-
-#### On refreshing coins
-
-You can use Liana just like a regular wallet. Simply be aware that if you are using a relative
-timelock (the only type of timelocks supported for now), time starts ticking when you receive a
-payment. That is if you want the recovery path to never be available, each coin must be spent
-at least once every `N` blocks. (With `N` the configured value of the timelock.)
-
-The GUI provide simple shortcuts to refresh one or more coin(s) if the recovery path is close to
-become available. This is achieved by making a transaction to yourself (if you don't need to make a
-payment.)
-
-#### Signing devices and "hot" keys
-
-Liana can be used as a hot wallet. Note that mnemonics would be stored in clear on your drive. We
-strongly recommend using a hardware signing device for any non-trivial amount.
-
-The list of supported devices can be found [here](./SIGNING_DEVICES.md).
-
-#### Using the recovery path
-
-You can sweep the coins whose timelocked recovery path is available. You will need to sign the
-transaction using the recovery key(s), hence make sure to connect the appropriate signing device(s).
-
-In the GUI, this option is available in the "Settings" menu at the "Recovery" section. Click on the
-"Recover funds" button, enter the destination for the sweep and the feerate you want to use for the
-sweep transaction. Then sign it with the recovery key and broadcast it.
-
-For the daemon, see the [`createrecovery`](API.md#createrecovery) command. It will create a
-sweep PSBT to the requested address with the specified feerate, filled with all available coins.
-
-#### Recovering a Liana wallet backup on another wallet
-
-You can always restore a Liana wallet backup using the Liana software. In the extremely unlikely
-scenario that you lose access to a Liana software (all copies of the binaries and source code are
-entirely wiped from the surface of the planet) or are otherwise unable to use it, we've got [a guide
-on how to recover a Liana wallet backup with Bitcoin Core 25.0 and above](RECOVER.md).
-
-
-### Reproducible builds
-
-Releases of Liana are reproducibly built. The Linux and Windows binaries are also bootstrappable. See
-[`contrib/reproducible`](../contrib/reproducible) for details and instructions if you want to check a
-release.
-
-All commits on master are merge commits signed using a set of trusted GPG keys. We use the
-[`github-merge`](https://github.com/wizardsardine/maintainer-tools) script for this purpose. Given a
-set of [trusted
-keys](https://github.com/wizardsardine/maintainer-tools/blob/master/verify-commits/liana/trusted-keys)
-(basically mine and Edouard Paris') and a [trusted git root
-commit](https://github.com/wizardsardine/maintainer-tools/blob/master/verify-commits/liana/trusted-git-root)
-you can verify the integrity of the master branch using the
-[`verify-commits`](https://github.com/wizardsardine/maintainer-tools/tree/master/verify-commits)
-script from our
-[`maintainer-tools`](https://github.com/wizardsardine/maintainer-tools) repository. For instance:
+```bash
+liana-cli --conf /home/user/lianad.toml startrescan 1704067200
 ```
-$ ../maintainer-tools/verify-commits/verify-commits.py liana
-...
-There is a valid path from "9490159e7ca69678bb6995cd56d09b0a65a5b484" to da9149ccde5bf99cb70769b792fd003b079fc9ed where all commits are signed!
-```
-It's worth mentioning we didn't invent anything here: we're just reusing the [great
-tooling](https://github.com/bitcoin-core/bitcoin-maintainer-tools) developed by the Bitcoin Core
-contributors over the years.
 
-Note you necessarily won't be able to reproduce codesigned binaries. We may provide detached
-signatures in the future.
+The parameter is a UNIX timestamp, here 1 January 2024 at 00:00 UTC. Follow
+the progress in the `rescan_progress` field of `getinfo`.
+
+### Stop lianad
+
+```bash
+liana-cli --conf /home/user/lianad.toml stop
+```
+
+### Attach Liana to a running lianad
+
+When Liana opens a wallet, it first looks for `lianad_rpc` in the wallet's
+folder. If a `lianad` answers there, Liana uses it instead of starting its own.
+Run `lianad` on the `daemon.toml` that Liana wrote for that wallet. Liana then
+does not start the Bitcoin Core it manages for you, so use this only for a
+wallet on your own Bitcoin Core or on an Electrum server.
+
+![Liana and liana-cli both connect to lianad through the same lianad\_rpc socket, in the wallet's folder next to daemon.toml. Only lianad talks to your own Bitcoin Core or an Electrum server. Inside Liana, its own lianad and Bitcoin Core are drawn dashed, not started.](https://docs.lianawallet.com/images/developers/run-lianad/lianad-socket-and-backend.webp)
+
+*Liana and liana-cli reach the same lianad through one socket in the wallet's folder. Only lianad talks to the backend.*
+
+#### Find the wallet's daemon.toml
+
+* **Linux**
+
+  ```bash
+  find ~/.liana -name daemon.toml
+  ```
+
+* **macOS**
+
+  ```bash
+  find ~/Library/Application\ Support/Liana -name daemon.toml
+  ```
+
+If `find` prints several files, take the one whose folder starts with your
+descriptor's checksum, the eight characters after `#` (see
+[Find the files of a wallet](https://docs.lianawallet.com/guides/multiple-wallets/#find-the-files-of-a-wallet)).
+A wallet created before Liana 11.0 keeps its `daemon.toml` directly in the
+network folder, such as `~/.liana/bitcoin/`.
+
+#### Quit Liana
+
+Liana looks for the socket only when it opens a wallet.
+
+#### Start lianad on that file
+
+Pass the path that `find` printed:
+
+* **Linux**
+
+  ```bash
+  lianad --conf ~/.liana/bitcoin/data/<checksum>-<timestamp>/daemon.toml
+  ```
+
+* **macOS**
+
+  The path holds a space, so put it in quotes:
+
+  ```bash
+  lianad --conf "$HOME/Library/Application Support/Liana/bitcoin/data/<checksum>-<timestamp>/daemon.toml"
+  ```
+
+#### Open the wallet in Liana
+
+Start Liana and open the wallet. If you keep Liana's files outside the default
+folder, start it with this command, where `<path>` is that folder:
+
+```bash
+liana-gui --datadir <path>
+```
+
+Liana treats a `lianad` it did not start differently:
+
+- It does not let you edit the backend. Edit `daemon.toml`, then restart
+  `lianad`.
+- Quitting Liana leaves `lianad` running.
+
+### Next steps
+
+- [Configure lianad](https://docs.lianawallet.com/developers/configuration/): Every key, with its default.
+- [Use liana-cli](https://docs.lianawallet.com/developers/liana-cli/): Drive `lianad` from a shell.
+
+## Store the descriptor
+
+Pick the private places that hold your encrypted descriptor backup.
+
+Source: https://docs.lianawallet.com/guides/descriptor-backup/
+
+### You will need
+
+- **The encrypted descriptor backup:** The `liana.bip138` file, which holds
+  your wallet's [descriptor](https://docs.lianawallet.com/learn/glossary/#descriptor). To save it again, go
+  to **Settings** > **Wallet** and select **Back up encrypted descriptor**.
+- **A key of the wallet:** One of its signing devices, or the xpub of one of
+  its keys, to check that a copy opens.
+
+### Keep the file in private places
+
+Back up the descriptor only as the encrypted `liana.bip138` file.
+Wizardsardine does not recommend keeping the plain-text descriptor as a backup,
+for privacy. Keep the file in as many private places as you like, so that you
+never lose the last copy. Whoever can open a place learns that you own a
+Bitcoin wallet, so choose places where that is fine with you, as
+[A copy tells its reader that you own a Bitcoin wallet](https://docs.lianawallet.com/learn/descriptors/#a-copy-tells-its-reader-that-you-own-a-bitcoin-wallet)
+explains.
+
+![Copies of the encrypted descriptor backup liana.bip138 sit today in cloud storage, in an email to yourself, in a password manager, on a USB drive, with your heir, with a relative you trust and with a notary or lawyer, plus an optional paper copy. By recovery day the email account has closed, the USB drive has failed and the paper has worn out, but the other copies remain, so you still have the descriptor.](https://docs.lianawallet.com/images/guides/descriptor-backup/copies-in-private-places.webp)
+
+*Each private place adds a copy. If some places fail, the copies left in the others still hold your descriptor.*
+
+Keep the `liana.bip138` file in digital places like these:
+
+- In your cloud storage, such as Google Drive, iCloud Drive, Dropbox,
+  OneDrive, or Proton Drive, in a folder you share only with people you choose.
+- In an email to yourself, with the file attached.
+- In a password manager that stores files, such as KeePassXC or Bitwarden.
+- In a note to yourself in a messaging app, such as Note to Self in Signal.
+- On a USB drive, a microSD card, an external disk, or another computer of
+  yours.
+- On a home server or a NAS that you run.
+
+Keep a copy on a USB drive or a microSD card in places like these too:
+
+- With your heir, in a sealed tamper-evident envelope.
+- With a relative you trust, in the same kind of envelope.
+- With your notary or lawyer, alongside your will.
+- With your own seed phrase backups.
+- In a safe deposit box, if you already keep one.
+
+Seal the envelopes rather than opening them to check. A tamper-evident seal
+shows at a glance whether someone opened one.
+
+You can add a paper copy of the encrypted descriptor backup to the copies
+above. But paper wears out over time. The same redundancy is also harder to
+get with paper than with digital copies. So Wizardsardine recommends never
+keeping only paper copies of the encrypted descriptor backup, unlike a seed
+phrase, which you keep on paper or metal.
+
+> [!CAUTION]
+> **Redundancy comes first**
+>
+> The biggest risk is having no copy left on the day you need one to recover
+> the wallet, not a leaked copy. Do not hesitate to make many copies of the
+> encrypted descriptor backup. The places above add up, so use several of them
+> instead of choosing one.
+
+### Keep the file out of public places
+
+Do not publish the file on purpose, least of all where it can be tied to your
+name, such as a social network. If you share a cloud copy, share it with the
+people you choose, never with anyone who has the link. If a copy ends up where
+you did not mean it to, follow
+[A leaked copy is not an emergency](https://docs.lianawallet.com/learn/descriptors/#a-leaked-copy-is-not-an-emergency).
+
+### Check that a copy opens
+
+A copy that Liana cannot open does not restore the wallet. Check a copy each
+time you save a new encrypted descriptor backup.
+
+#### Open the copy in Liana
+
+If the wallet is open, select the plus icon at the end of the tab bar to reach
+the launcher. If the launcher shows another network, select the network of the
+wallet in the list at the top right. Then follow
+[Decrypt an encrypted backup](https://docs.lianawallet.com/guides/recovery/lost-descriptor/#decrypt-an-encrypted-backup)
+with the copy. On **Choose backend**, click **Select** under
+**Use your own node**, even for a wallet on Liana Connect. Liana then stays on
+**Import the wallet** once the file opens.
+
+#### Check that Liana imported the file
+
+Liana shows `Backup successfully imported!` on **Import the wallet**. If Liana
+cannot open the copy with any key of the wallet, replace it with a new one,
+saved as [You will need](#you-will-need-2) describes.
+
+![Liana's Import the wallet screen with a check mark on Import a backup and the line Backup successfully imported!, below Previous at the top left.](https://docs.lianawallet.com/images/guides/change-backend/import-the-wallet.webp)
+
+*The check mark and Backup successfully imported! show that Liana opened the copy.*
+
+#### Leave without adding the wallet
+
+Select **Previous** until you are back on the launcher. Liana adds a wallet
+only at the last step of the setup.
+
+### Next steps
+
+- [Set up inheritance](https://docs.lianawallet.com/guides/inheritance/): Prepare what your heir needs to use the recovery path.
+- [Find the descriptor](https://docs.lianawallet.com/guides/recovery/lost-descriptor/): Look for a copy of a descriptor you lost.
+
+## Refresh coins
+
+Send coins back to your own wallet so that their timelock starts over.
+
+Source: https://docs.lianawallet.com/guides/refresh-coins/
+
+> [!CAUTION]
+> **Liana warns you but never refreshes on its own**
+>
+> Once a coin's timelock has run out, its
+> [recovery path](https://docs.lianawallet.com/learn/spending-paths/#a-recovery-path-adds-a-wait-to-a-set-of-keys)
+> opens. Enough keys of that path to meet its threshold, for example 1 of 3,
+> can then move the coin without you. Liana shows the warning, but you have to
+> sign and broadcast the refresh.
+
+### Find the coins to refresh
+
+Liana counts down to the first recovery path, the one with the shortest
+timelock. It warns you once a confirmed coin has 10% or less of that timelock
+left.
+
+- **Dashboard:** A card shows the time left for the coin closest to its
+  timelock, such as
+  `≈ 3 months, 2 days left before first recovery path becomes available.`
+  From the 10% mark, a warning replaces it, such as
+  `Recovery path is or will soon be available for 2 coin(s).`, with a
+  **Reset timelock** button.
+- **Coins/UTXOs:** Each coin carries a pill with the time left, such as
+  `~1 month, 6 days`. The pill reads `~2 days`, then `Today`, then `Available`
+  once the recovery path can spend the coin. Liana lists the oldest coins
+  first, so the coins with the least time left sit at the top.
+
+![The Dashboard of Long-term savings with a balance of 2.45 BTC, the warning Recovery path is or will soon be available for 4 coin(s) next to a Reset timelock button, and the start of Payment history.](https://docs.lianawallet.com/images/guides/refresh-coins/dashboard-expiry-warning.webp)
+
+*Once a coin has 10% of its timelock left, the Dashboard shows this warning and a Reset timelock button.*
+
+### Decide which coins to refresh together
+
+Liana sends every coin you tick back to your wallet in one transaction. The
+coins you leave unticked keep their own countdown.
+
+- **One coin per refresh:** The transaction links that coin to its successor
+  and to nothing else. Each refresh pays its own fee.
+- **Several coins in one refresh:** One transaction and one fee cover them all.
+
+> [!WARNING]
+> **Merging coins links them for good**
+>
+> A refresh of several coins shows on-chain, permanently, that they share an
+> owner. If you would rather not link coins from different sources, refresh
+> them separately. See [Privacy](https://docs.lianawallet.com/learn/privacy/#a-refresh-links-the-coins-it-merges).
+
+To refresh a coin worth less than its refresh fee plus 500 sats, tick it
+together with a larger coin. Liana creates no coin worth less than 500 sats.
+
+### Refresh the expiring coins
+
+#### Select Reset timelock
+
+On the **Dashboard**, select **Reset timelock**. Liana opens the
+**Self-transfer** screen with every expiring coin ticked.
+
+#### Check the ticked coins
+
+Under **Coins selection**, Liana lists the ticked coins first. Tick a coin to
+add it, or untick it to refresh it later.
+
+#### Set the feerate
+
+Enter a [feerate](https://docs.lianawallet.com/learn/glossary/#feerate) in **Feerate:**, as for a payment.
+See [Send bitcoin](https://docs.lianawallet.com/guides/send/). Liana shows the fee of the refresh next to
+it. A refresh started weeks before the deadline can use a low feerate and wait
+longer for a block.
+
+#### Label the new coin
+
+With several coins ticked, enter a label in **Transaction label**, for example
+`Refresh 2026`. Liana gives it to the refresh and to the new coin.
+
+![The Self-transfer screen of Long-term savings with Refresh 2026 in Transaction label, a feerate of 2 with a fee of 568 sats, and four coins ticked under Coins selection, from Exchange withdrawal at about 10 days to Coins from the old wallet at about 1 month.](https://docs.lianawallet.com/images/guides/refresh-coins/self-transfer-ticked.webp)
+
+*With several coins ticked, the Transaction label you enter names the refresh and the new coin.*
+
+With a single coin ticked, skip this step. The new coin shows the label of the
+coin it spends, as a [default label](https://docs.lianawallet.com/guides/labels/#read-a-default-label).
+
+#### Select Next
+
+Select **Next**. Liana builds the refresh and shows `Self-transfer` in place of
+an amount, above the **Miner fee:**.
+
+[Video: Select Reset timelock, enter a feerate, then select Next. Liana ticks the expiring coins and shows the refresh as a Self-transfer with its miner fee.](https://docs.lianawallet.com/videos/guides/refresh-coins/reset-timelock.mp4)
+
+#### Sign with the primary spending path
+
+Select **Sign**, then sign with a key of the primary spending path, as in
+[Send bitcoin](https://docs.lianawallet.com/guides/send/#sign-the-transaction).
+
+![The unsigned draft Refresh 2026, a Self-transfer with a miner fee of 568 sats at about 2 sats/vbyte, the Signatures 0 of 1 card that requires 1 more signature from My Ledger with its Sign button, and the rows 4 coins spent and Change.](https://docs.lianawallet.com/images/guides/refresh-coins/refresh-draft-unsigned.webp)
+
+*The refresh is a Self-transfer: no amount leaves the wallet. Sign it as you would a payment.*
+
+#### Broadcast the refresh
+
+Select **Broadcast**, then select **Broadcast** again in the
+**Broadcast the transaction** window. Liana shows `Transaction is broadcast`.
+
+#### Wait for a block to confirm it
+
+Liana drops the **Dashboard** warning as soon as you broadcast. The timelock of
+the new coin starts only at the block that confirms the refresh. Until then,
+the old coins keep their countdown on-chain.
+
+In **Coins/UTXOs**, the new coin reads `Unconfirmed`, then shows close to the
+full timelock, such as `~11 months, 30 days`. If it stays unconfirmed, select
+the refresh in **Transactions**, then select **Bump fee**, as in
+[Send bitcoin](https://docs.lianawallet.com/guides/send/#speed-up-or-cancel-an-unconfirmed-transaction).
+
+### Refresh a single coin
+
+#### Expand the coin
+
+Select **Coins/UTXOs**, then select the coin. Liana shows
+`First recovery path will be available in … blocks`, or
+`Recovery path is active` once the timelock has run out.
+
+#### Select Reset timelock on the coin
+
+Select **Reset timelock**. Liana opens the **Self-transfer** screen with this
+coin ticked. Continue from the feerate step above.
+
+[Video: Select a coin to expand it, then select Reset timelock. Liana opens Self-transfer with only that coin ticked.](https://docs.lianawallet.com/videos/guides/refresh-coins/refresh-one-coin.mp4)
+
+You can also start from the **Send** screen. Select **Self-transfer** next to
+its title, then tick the coins yourself.
+
+### Next steps
+
+- [Use coin control](https://docs.lianawallet.com/guides/coin-control/): Pick by hand the coins a payment spends.
+- [Recover in Liana](https://docs.lianawallet.com/guides/recovery/spend-with-recovery-path/): Spend a coin whose timelock has run out.
+
+## Recover in Liana
+
+Sign with a recovery key and send the coins whose timelock has expired to a wallet you control.
+
+Source: https://docs.lianawallet.com/guides/recovery/spend-with-recovery-path/
+
+### You will need
+
+- **The wallet, open in Liana:** On a computer that does not have it yet, add
+  it from its descriptor first, as
+  [Claim an inheritance](https://docs.lianawallet.com/guides/recovery/inherited-a-wallet/) shows.
+- **A key of the recovery path:** The signing device that holds it, with its
+  PIN. The page of your device in [Signing devices](https://docs.lianawallet.com/devices/) covers its
+  setup. With only the seed phrase of a signing device, see
+  [Handle a missing piece](https://docs.lianawallet.com/guides/recovery/inherited-a-wallet/#handle-a-missing-piece).
+- **A destination address:** An address of another wallet you control, checked
+  on that wallet's signing device.
+
+### Build the recovery transaction
+
+#### Open Recovery
+
+Select **Recovery** in the sidebar. Liana lists each recovery path that can
+spend at least one coin now. For each one, it shows the signatures the path
+needs, the keys that can give them, and how many coins it can recover, with
+their total.
+
+![Liana's Recovery page listing one available recovery path, 1 signature from Heir key, which can recover 3 coins totalling 1.45 BTC, with an unticked checkbox and an inactive Next button.](https://docs.lianawallet.com/images/guides/recovery/spend-with-recovery-path/recovery-path-available.webp)
+
+*Recovery lists each path that can spend now. Tick the one that lists your key.*
+
+If Liana shows `No recovery path is currently available.`, no coin has reached
+the end of its timelock yet. See
+[Check when your key can spend](https://docs.lianawallet.com/guides/recovery/inherited-a-wallet/#check-when-your-key-can-spend).
+
+#### Tick your recovery path
+
+Tick the path that lists your key, then select **Next**. Liana shows a key by
+its alias, or by its fingerprint when it has none. If you hold the keys of
+several paths, tick the one that can recover the most coins.
+
+[Video: Tick the recovery path that lists your key, then select Next. Liana ticks every coin that the path can spend.](https://docs.lianawallet.com/videos/guides/recovery/spend-with-recovery-path/tick-recovery-path.mp4)
+
+#### Enter the destination address
+
+Paste the address into **Address**.
+
+> [!CAUTION]
+> **Check the address before you continue**
+>
+> Liana sends every coin of the transaction to this one address. A mistyped
+> address, or one that malware swapped on your computer, loses all of them.
+> Check that it matches the address on the receiving wallet's signing device.
+
+#### Describe the transaction
+
+Enter a label in **Payment label**, for example `Recovery to new wallet`.
+
+#### Set the feerate
+
+Enter a [feerate](https://docs.lianawallet.com/learn/glossary/#feerate) in **Feerate:**, in sats/vbyte.
+Look up the current rates on a mempool explorer, for example
+[mempool.space](https://mempool.space/) or your own self-hosted instance.
+
+Liana then shows the fee and fills in **Amount (BTC)** with the total of the
+coins minus the fee.
+
+> [!TIP]
+> **Using Liana Connect?**
+>
+> With **Fiat price:** turned on in **Settings** > **General**, Liana selects
+> **Smart select**. It replaces the field with the **Low** and **High**
+> presets, plus **Medium** when Liana Connect provides one. Select **Manual** to
+> enter your own feerate.
+
+[Video: Enter the destination address, a description, and a feerate. Liana fills in the amount, which is the total of the coins minus the fee.](https://docs.lianawallet.com/videos/guides/recovery/spend-with-recovery-path/fill-recovery-form.mp4)
+
+#### Review the coins
+
+Under **Coins selection**, Liana lists and ticks every coin that this path can
+spend now. To leave a coin in the wallet, untick it. The same path can spend it
+later.
+
+#### Select Next
+
+Select **Next** to build the transaction. If it stays inactive, fix what the
+message under it names.
+
+![The bottom of the Recovery form with an address, the payment label Recovery to new wallet, an empty Amount (BTC), an empty Feerate field, three ticked coins under Coins selection, and an inactive Next button above the line A recipient amount is missing or invalid.](https://docs.lianawallet.com/images/guides/recovery/spend-with-recovery-path/next-inactive.webp)
+
+*With no feerate, Liana cannot fill in the amount, so Next stays inactive and the line under it says what is missing.*
+
+<details>
+<summary>Next stays inactive?</summary>
+
+| Message | Fix |
+| --- | --- |
+| `A recipient address is missing or invalid` | Paste the address again. Check that it is for this network. |
+| `Payment description is missing or invalid` | Enter a **Payment label**. Keep it to 80 bytes. |
+| `A recipient amount is missing or invalid` | Enter a feerate in **Feerate:**, and tick at least one coin under **Coins selection**. Liana then fills in the amount. |
+
+</details>
+
+### Sign and broadcast the transaction
+
+#### Check the transaction
+
+Read the amount and the **Miner fee:** at the top of the draft. Select
+**1 payment** to show the destination address, and check that it matches the
+one you entered.
+
+![The unsigned recovery draft of 1.44997290 BTC with a miner fee of 2,710 sats at about 10 sats/vbyte, the Signatures 0 of 1 card that requires 1 more signature from Heir key, 3 coins spent, and the 1 payment row open on the label Recovery to new wallet and its address.](https://docs.lianawallet.com/images/guides/recovery/spend-with-recovery-path/draft-before-signing.webp)
+
+*Read the miner fee, then check that the address under 1 payment matches the one you entered.*
+
+#### Sign with the recovery key
+
+Connect and unlock the signing device, then select **Sign**. Liana opens the
+**Select signing device to sign with:** window. Select the device. Check the
+address and the amount on its screen, then confirm on the device. If Liana does
+not let you select the device, see the accordion under these steps.
+
+To sign with the wallet's hot signer
+([not recommended for a wallet that holds real bitcoin](https://docs.lianawallet.com/devices/hot-key/#before-you-start))
+instead, select it in the same list, then select outside the window to close
+it.
+
+#### Add the other signatures
+
+If the **Signatures** count is below its threshold, such as `1 of 2`, select
+**Sign** again with each of the other keys. To sign away from this computer,
+follow [Sign air-gapped](https://docs.lianawallet.com/guides/air-gapped-signing/).
+
+#### Broadcast the transaction
+
+When the **Signatures** count reaches its threshold, select **Broadcast**, then
+select **Broadcast** in the **Broadcast the transaction** window. Liana shows
+`Transaction is broadcast`.
+
+[Video: In this example, I select the recovery key, Heir key, in the signing window and confirm on the Specter DIY. Once the draft turns to To broadcast, I select Broadcast twice. Liana shows Transaction is broadcast.](https://docs.lianawallet.com/videos/guides/recovery/spend-with-recovery-path/sign-and-broadcast.mp4)
+
+<details>
+<summary>Liana does not let you select your device?</summary>
+
+- `This signing device is not part of this spending path.`: The device holds no
+  key of the path you ticked. Connect a signing device that holds a key of
+  this path.
+- A warning icon whose tooltip starts with
+  `The wallet descriptor is not registered on the device.`: Register the
+  descriptor on it first. Go to **Settings** > **Wallet**, select
+  **Register on device**, select the device, and confirm on it. Then open
+  **Recovery** and build the transaction again, or open it from
+  **Drafts & approvals** if it already has a signature.
+
+</details>
+
+### Next steps
+
+- [Recover without Liana](https://docs.lianawallet.com/guides/recovery/recover-with-bitcoin-core/): Sweep or sign with Bitcoin Core when Liana cannot run or sign.
+- [Find the descriptor](https://docs.lianawallet.com/guides/recovery/lost-descriptor/): Search every place where a copy of the descriptor can be.
