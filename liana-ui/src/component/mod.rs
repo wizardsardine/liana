@@ -7,6 +7,7 @@ pub mod checkbox;
 pub mod collapse;
 pub mod combobox;
 pub mod form;
+pub mod hideable;
 pub mod installer;
 pub mod label;
 pub mod list;
