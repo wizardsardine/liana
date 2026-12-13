@@ -1525,8 +1525,13 @@ def test_default_labels_recomputed(lianad, bitcoind):
     spend_txid = psbt.tx.txid().hex()
     lianad.rpc.broadcastspend(spend_txid)
     bitcoind.generate_block(1, wait_for_mempool=spend_txid)
-    wait_for(lambda: len(lianad.rpc.listcoins(["confirmed"])["coins"]) == 1)
     moved = f"{spend_txid}:0"
+    wait_for(
+        lambda: any(
+            coin["outpoint"] == moved
+            for coin in lianad.rpc.listcoins(["confirmed"])["coins"]
+        )
+    )
     assert default_labels(txid, spend_txid) == (
         {outpoint: {"address": "salary"}, moved: {"funding": "salary"}},
         {txid: {"address": "salary"}, spend_txid: "none"},
@@ -1869,13 +1874,25 @@ def test_rbfpsbt_insufficient_funds(lianad, bitcoind):
         lianad.rpc.getnewaddress()["address"], 700 / COIN
     )
     bitcoind.generate_block(1, wait_for_mempool=deposit_txid_2)
-    wait_for(lambda: len(lianad.rpc.listcoins(["confirmed"])["coins"]) == 1)
+
+    second_deposit_outpoints = []
+
+    def second_deposit_confirmed():
+        second_deposit_outpoints[:] = [
+            coin["outpoint"]
+            for coin in lianad.rpc.listcoins(["confirmed"])["coins"]
+            if coin["outpoint"].split(":")[0] == deposit_txid_2
+        ]
+        return len(second_deposit_outpoints) == 1
+
+    wait_for(second_deposit_confirmed)
+    outpoint_2 = second_deposit_outpoints[0]
 
     # Create a spend that we will then attempt to cancel.
     destinations_2 = {
         bitcoind.rpc.getnewaddress(): 500,
     }
-    spend_res_2 = lianad.rpc.createspend(destinations_2, [], 1)
+    spend_res_2 = lianad.rpc.createspend(destinations_2, [outpoint_2], 1)
     spend_psbt_2 = PSBT.from_base64(spend_res_2["psbt"])
     spend_txid_2 = sign_and_broadcast_psbt(lianad, spend_psbt_2)
 
