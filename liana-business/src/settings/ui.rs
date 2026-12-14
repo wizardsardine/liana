@@ -244,6 +244,7 @@ impl State for BusinessSettingsUI {
             }
             Message::View(view::Message::Settings(
                 view::SettingsMessage::ShowDevice(_)
+                | view::SettingsMessage::RegisterDevice(_)
                 | view::SettingsMessage::AddDevice
                 | view::SettingsMessage::RemoveDevice(_)
                 | view::SettingsMessage::CancelRemoveDevice

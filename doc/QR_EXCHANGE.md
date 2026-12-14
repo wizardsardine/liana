@@ -14,8 +14,9 @@ The device must support [BIP-377](https://github.com/bitcoin/bips/pull/2353) mes
   device sends the keys of its first ten accounts at once, so you can switch to another account
   afterwards without scanning again.
 - **Registering the wallet** on the device, at the end of wallet creation and later from the wallet
-  settings (for example after the descriptor changed). A device answering that a wallet is already
-  registered under this name counts as registered.
+  settings (for example after the descriptor changed), or from the details of a device not yet
+  registered, in the "Signing devices" settings section. A device answering that a wallet is
+  already registered under this name counts as registered.
 - **Adding a device to an existing wallet**, for a wallet imported, created before, or whose key was
   added another way: in the wallet settings, "Register on device", then "Add a signing device by
   QR code". The device sends the keys at the wallet's derivation paths, and Liana adds it to the

@@ -651,7 +651,9 @@ The settings UI is implemented in `src/settings/ui.rs`, with four sections:
   each removed after a confirmation, which writes the settings back the same
   way. A plugged device cannot be removed, a locked one is unlocked there.
   "Add a signing device by QR code" scans the keys of a QR signing device,
-  records it and asks it to register the wallet. It is the liana-gui
+  records it and asks it to register the wallet. The details of a device not
+  registered offer to register the wallet on it, a USB device once plugged. It
+  is the liana-gui
   `DevicesSettingsState<BusinessSettings>` opened `with_backend_signers()`
   (`Msg::DevicesSection`): while it is open the
   settings UI shows it and forwards its messages to it.

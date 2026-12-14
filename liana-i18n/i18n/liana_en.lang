@@ -1750,6 +1750,9 @@ settings-device-fingerprint => "Fingerprint"
 
 settings-device-model => "Model"
 
+settings-device-plug-to-register
+=> "Plug the device in to register the wallet on it.";;
+
 settings-device-qr => "QR code"
 
 settings-device-registered => "Registered on this wallet"
