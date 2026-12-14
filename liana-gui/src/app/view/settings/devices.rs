@@ -14,7 +14,7 @@ use liana_ui::{
     },
     spacing::{HSpacing, VSpacing},
     theme,
-    widget::{Element, SpaceExt},
+    widget::{Container, Element, SpaceExt},
 };
 
 use crate::{
@@ -145,7 +145,12 @@ pub fn devices_settings<'a>(
 }
 
 /// What the wallet knows about a device.
-pub fn device_details_modal<'a>(device: &'a Device, wallet: &'a Wallet) -> Element<'a, Message> {
+pub fn device_details_modal<'a>(
+    device: &'a Device,
+    wallet: &'a Wallet,
+    hws: &'a [HardwareWallet],
+    processing: bool,
+) -> Element<'a, Message> {
     let fingerprint = device.fingerprint;
     let alias = wallet
         .keys_aliases
@@ -158,14 +163,24 @@ pub fn device_details_modal<'a>(device: &'a Device, wallet: &'a Wallet) -> Eleme
     } else {
         t!("settings-device-usb")
     };
+    let plugged = hws.iter().find(|hw| hw.fingerprint() == Some(fingerprint));
     let registered = match device.airgapped() {
         Some(airgapped) => airgapped
             .registration(&wallet.descriptor_checksum)
             .is_some(),
-        None => wallet
-            .hardware_wallets
-            .iter()
-            .any(|hw| hw.fingerprint == fingerprint),
+        None => {
+            wallet
+                .hardware_wallets
+                .iter()
+                .any(|hw| hw.fingerprint == fingerprint)
+                || matches!(
+                    plugged,
+                    Some(HardwareWallet::Supported {
+                        registered: Some(true),
+                        ..
+                    })
+                )
+        }
     };
     let model = (!device.model.is_empty())
         .then(|| setting_row(t!("settings-device-model"), None, new::b4(&device.model)));
@@ -176,6 +191,32 @@ pub fn device_details_modal<'a>(device: &'a Device, wallet: &'a Wallet) -> Eleme
             new::b4(&device.version),
         )
     });
+    // A QR device registers over QR codes, a USB one once plugged.
+    let register: Option<Element<'a, Message>> = if registered {
+        None
+    } else if processing && plugged.is_some() {
+        Some(
+            new::caption(t!("device-processing-check-device"))
+                .style(theme::text::secondary)
+                .into(),
+        )
+    } else if device.airgapped().is_some() || plugged.is_some() {
+        let register = Message::Settings(SettingsMessage::RegisterDevice(fingerprint));
+        Some(
+            Container::new(
+                button::btn_register_on_device(register.clone())
+                    .on_press_maybe((!processing).then_some(register)),
+            )
+            .center_x(Length::Fill)
+            .into(),
+        )
+    } else {
+        Some(
+            new::caption(t!("settings-device-plug-to-register"))
+                .style(theme::text::secondary)
+                .into(),
+        )
+    };
     let content = column![
         setting_row(
             t!("settings-device-fingerprint"),
@@ -187,6 +228,7 @@ pub fn device_details_modal<'a>(device: &'a Device, wallet: &'a Wallet) -> Eleme
         version,
         setting_row(t!("settings-device-connection"), None, new::b4(connection)),
         setting_row(t!("settings-device-registered"), None, yes_no(registered)),
+        register,
     ]
     .spacing(VSpacing::M)
     .width(Length::Fill);

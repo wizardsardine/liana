@@ -21,7 +21,8 @@ use crate::{
         state::{
             airgap::{AirgapModal, AirgapOutcome, Message as AirgapMessage},
             settings::wallet::{
-                record_airgapped_registration, record_airgapped_signer, remove_device, DeviceStore,
+                record_airgapped_registration, record_airgapped_signer, register_wallet,
+                remove_device, DeviceStore,
             },
             State,
         },
@@ -31,7 +32,7 @@ use crate::{
     daemon::Daemon,
     device::Device,
     dir::LianaDirectory,
-    hw::HardwareWallets,
+    hw::{HardwareWallet, HardwareWallets},
 };
 
 /// A modal over the list, about one device.
@@ -51,6 +52,8 @@ pub struct DevicesSettingsState<S = LianaSettings> {
     /// The QR exchange adding a device: its keys, then the wallet registration.
     airgap: Option<AirgapModal>,
     processing: bool,
+    /// The USB device asked to register the wallet.
+    registering: Option<Fingerprint>,
     backend_signers: bool,
     settings: PhantomData<fn() -> S>,
 }
@@ -65,6 +68,7 @@ impl<S: SettingsTrait> DevicesSettingsState<S> {
             modal: None,
             airgap: None,
             processing: false,
+            registering: None,
             backend_signers: false,
             settings: PhantomData,
         }
@@ -138,6 +142,49 @@ impl<S: SettingsTrait> DevicesSettingsState<S> {
             Message::WalletChanged,
         );
         Task::batch([record, register])
+    }
+
+    /// Registers the wallet on a QR device over QR codes, on a USB one plugged in.
+    fn on_register_device(
+        &mut self,
+        fingerprint: Fingerprint,
+        daemon: Arc<dyn Daemon + Sync + Send>,
+        cache: &Cache,
+    ) -> Task<Message> {
+        if let Some(airgapped) = self.wallet.airgapped_signer(fingerprint) {
+            // The page shows the exchange or its error, not the details on top.
+            self.modal = None;
+            let request = self.wallet.for_airgapped_signer(airgapped).register();
+            return self.open_airgap(
+                Some(fingerprint),
+                crate::t!("airgap-register-title"),
+                request,
+                cache,
+            );
+        }
+        let Some(HardwareWallet::Supported { device, .. }) = self
+            .hws
+            .list
+            .iter()
+            .find(|hw| hw.fingerprint() == Some(fingerprint))
+        else {
+            log::warn!("signing device {fingerprint} is not plugged");
+            return Task::none();
+        };
+        self.warning = None;
+        self.processing = true;
+        self.registering = Some(fingerprint);
+        Task::perform(
+            register_wallet(
+                self.data_dir.clone(),
+                cache.network,
+                device.clone(),
+                fingerprint,
+                self.wallet.clone(),
+                daemon,
+            ),
+            Message::WalletChanged,
+        )
     }
 
     fn on_airgap(
@@ -219,7 +266,12 @@ impl<S: SettingsTrait + 'static> State for DevicesSettingsState<S> {
                 {
                     Some(device) => modal::Modal::new(
                         content,
-                        view::settings::devices::device_details_modal(device, &self.wallet),
+                        view::settings::devices::device_details_modal(
+                            device,
+                            &self.wallet,
+                            &self.hws.list,
+                            self.processing,
+                        ),
                     )
                     .on_blur(Some(view::Message::Close))
                     .into(),
@@ -276,9 +328,27 @@ impl<S: SettingsTrait + 'static> State for DevicesSettingsState<S> {
             Message::View(view::Message::Airgap(action)) => self.on_airgap(action, daemon, cache),
             Message::WalletUpdated(res) => {
                 self.processing = false;
+                let registering = self.registering.take();
                 match res {
-                    Ok(wallet) => self.wallet = wallet,
-                    Err(e) => self.warning = Some(e),
+                    Ok(wallet) => {
+                        self.wallet = wallet;
+                        // Most devices keep no token of the registration: mark it on the device.
+                        if let Some(HardwareWallet::Supported { registered, .. }) = self
+                            .hws
+                            .list
+                            .iter_mut()
+                            .find(|hw| registering.is_some() && hw.fingerprint() == registering)
+                        {
+                            *registered = Some(true);
+                        }
+                    }
+                    // The user said no on the device, nothing to report.
+                    Err(Error::HardwareWallet(async_hwi::Error::UserRefused)) => {}
+                    Err(e) => {
+                        // The page shows the error, not the details on top.
+                        self.modal = None;
+                        self.warning = Some(e);
+                    }
                 }
                 Task::none()
             }
@@ -292,6 +362,9 @@ impl<S: SettingsTrait + 'static> State for DevicesSettingsState<S> {
                 self.modal = Some(DeviceModal::Details(fingerprint));
                 Task::none()
             }
+            Message::View(view::Message::Settings(view::SettingsMessage::RegisterDevice(
+                fingerprint,
+            ))) => self.on_register_device(fingerprint, daemon, cache),
             Message::View(view::Message::Settings(view::SettingsMessage::RemoveDevice(
                 fingerprint,
             ))) => {
@@ -441,5 +514,42 @@ mod tests {
         assert!(state.warning.is_none());
         assert!(state.wallet.devices.contains(&ledger));
         assert!(state.wallet.airgapped_signer(fingerprint).is_none());
+    }
+
+    #[test]
+    fn a_failed_registration_closes_the_details_to_show_its_error() {
+        let tmp_dir = TempDir::new();
+        let data_dir = LianaDirectory::new(tmp_dir.path().to_path_buf());
+        let cache = Cache::default();
+        let wallet = Wallet::new(LianaDescriptor::from_str(DESCRIPTOR.trim()).unwrap());
+        let fingerprint = Fingerprint::from_str("9f141cf0").unwrap();
+        // No capability known, so no descriptor form to send.
+        let signer = Device {
+            device_type: DeviceType::Airgapped(Airgapped {
+                capabilities: Capabilities(0),
+                registrations: Vec::new(),
+            }),
+            ..Device::from_usb(DeviceKind::Jade, fingerprint, None)
+        };
+        let mut state = DevicesSettingsState::<LianaSettings>::new(
+            data_dir,
+            Arc::new(wallet.with_devices(&[signer])),
+            cache.network,
+        );
+        let daemon = Arc::new(Lianad::new(Daemon::new(Vec::new()).run()));
+        for message in [
+            view::SettingsMessage::ShowDevice(fingerprint),
+            view::SettingsMessage::RegisterDevice(fingerprint),
+        ] {
+            let _ = state.update(
+                daemon.clone(),
+                &cache,
+                Message::View(view::Message::Settings(message)),
+            );
+        }
+
+        assert!(state.modal.is_none());
+        assert!(state.airgap.is_none());
+        assert!(state.warning.is_some());
     }
 }

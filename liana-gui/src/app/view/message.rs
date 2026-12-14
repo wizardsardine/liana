@@ -140,6 +140,7 @@ pub enum SettingsMessage {
     AddAirgappedSigner,
     ShowRegisterOptions(bool),
     ShowDevice(Fingerprint),
+    RegisterDevice(Fingerprint),
     AddDevice,
     RemoveDevice(Fingerprint),
     CancelRemoveDevice,
