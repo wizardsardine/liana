@@ -30,7 +30,7 @@ use crate::{
         wallet::wallet_name,
     },
     backup::bip139::{Bip139Backup, Bip139Network},
-    device::Device,
+    device::{save_device, Device},
     dir::LianaDirectory,
     export::{ImportExportMessage, ImportExportType, Progress},
     hw::{HardwareWallet, HardwareWallets},
@@ -441,6 +441,24 @@ impl Step for RegisterDescriptor {
         };
         self.descriptor.clone_from(&ctx.descriptor);
         self.airgapped_signers = ctx.airgapped_signers.values().cloned().collect();
+        if let (Some(backup), Some(descriptor)) = (&ctx.backup, &ctx.descriptor) {
+            let checksum = descriptor.checksum();
+            for account in backup
+                .accounts
+                .iter()
+                .filter(|account| account.liana_descriptor().as_ref() == Some(descriptor))
+            {
+                for restored in backup.airgapped_devices(account) {
+                    if restored
+                        .airgapped()
+                        .is_some_and(|airgapped| airgapped.registration(&checksum).is_some())
+                    {
+                        self.registered.insert(restored.fingerprint);
+                    }
+                    save_device(&mut self.airgapped_signers, restored);
+                }
+            }
+        }
         for known in recorded {
             if let Some(signer) = self
                 .airgapped_signers
@@ -827,5 +845,21 @@ mod tests {
         let carol = &ctx.keys[&Fingerprint::from_str("28645006").unwrap()];
         assert_eq!(carol.name, "Carol");
         assert!(carol.provider_key);
+
+        let mut register = RegisterDescriptor::new_import_wallet();
+        register.load_context(&ctx);
+        let signers: Vec<_> = register
+            .airgapped_signers
+            .iter()
+            .map(|signer| signer.fingerprint.to_string())
+            .collect();
+        assert_eq!(signers, ["73c5da0a", "b8688df1", "28645006"]);
+        let mut registered: Vec<_> = register
+            .registered
+            .iter()
+            .map(|fingerprint| fingerprint.to_string())
+            .collect();
+        registered.sort();
+        assert_eq!(registered, ["73c5da0a", "b8688df1"]);
     }
 }
