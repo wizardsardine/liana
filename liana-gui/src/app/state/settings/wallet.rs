@@ -238,11 +238,16 @@ impl State for WalletSettingsState {
                 Task::none()
             }
             Message::View(view::Message::Settings(view::SettingsMessage::RegisterWallet)) => {
-                self.modal = Modal::RegisterWallet(RegisterWalletModal::new(
+                let modal = RegisterWalletModal::new(
                     self.data_dir.clone(),
                     self.wallet.clone(),
                     cache.network,
-                ));
+                );
+                self.modal = Modal::RegisterWallet(if daemon.backend().is_remote() {
+                    modal.with_backend_signers()
+                } else {
+                    modal
+                });
                 Task::none()
             }
 

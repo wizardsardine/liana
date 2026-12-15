@@ -241,7 +241,13 @@ where
                     self.state = State::Installer(*install);
                     command.map(|msg| Message::Install(Box::new(msg)))
                 }
-                login::Message::Run(Ok((backend_client, wallet, coins, user_settings))) => {
+                login::Message::Run(Ok((
+                    backend_client,
+                    wallet,
+                    coins,
+                    user_settings,
+                    remote_settings,
+                ))) => {
                     let config = app::Config::from_file(
                         &l.datadir
                             .network_directory(l.network)
@@ -257,7 +263,7 @@ where
                         wallet,
                         coins,
                         user_settings,
-                        None,
+                        remote_settings,
                         l.datadir.clone(),
                         l.network,
                         config,
@@ -630,11 +636,13 @@ where
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn create_app_with_remote_backend(
     wallet_id: settings::WalletId,
     remote_backend: BackendWalletClient,
     wallet: api::Wallet,
     coins: ListCoinsResult,
+    remote_settings: Option<serde_json::Value>,
     liana_dir: LianaDirectory,
     network: bitcoin::Network,
     config: app::Config,
@@ -696,7 +704,18 @@ pub fn create_app_with_remote_backend(
         .map(|pk| pk.fingerprint)
         .collect();
 
-    Ok(app::App::new(
+    // The backend settings of the user hold the signing devices.
+    let devices = remote_settings
+        .map(serde_json::from_value::<LianaSettings>)
+        .transpose()
+        .unwrap_or_else(|e| {
+            tracing::warn!("Ignoring the stored settings: {e}");
+            None
+        })
+        .map(|settings| settings.devices)
+        .unwrap_or_default();
+
+    let (app, task) = app::App::new(
         Cache {
             variant: liana_ui::Variant::Liana,
             network,
@@ -724,11 +743,7 @@ pub fn create_app_with_remote_backend(
                 .with_key_aliases(aliases)
                 .with_provider_keys(provider_keys)
                 .with_hardware_wallets(hws)
-                .with_devices(
-                    &LianaSettings::from_file(&network_directory)
-                        .map(|settings| settings.devices)
-                        .unwrap_or_default(),
-                )
+                .with_devices(&devices)
                 .with_remote_backend_auth(
                     wallet_settings
                         .remote_backend_auth
@@ -744,7 +759,8 @@ pub fn create_app_with_remote_backend(
         liana_dir,
         None,
         None,
-    ))
+    );
+    Ok((app.with_backend_devices(), task))
 }
 
 /// Connect to backend for liana-business using cached tokens.
