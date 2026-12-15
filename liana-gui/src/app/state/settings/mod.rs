@@ -162,12 +162,17 @@ impl SettingsUI<Message> for LianaSettingsUI {
                     .unwrap_or_else(Task::none)
             }
             Message::View(view::Message::Settings(view::SettingsMessage::DevicesSection)) => {
+                let devices = DevicesSettingsState::<LianaSettings>::new(
+                    self.data_dir.clone(),
+                    self.wallet.clone(),
+                    cache.network,
+                );
                 self.setting = Some(
-                    DevicesSettingsState::<LianaSettings>::new(
-                        self.data_dir.clone(),
-                        self.wallet.clone(),
-                        cache.network,
-                    )
+                    if daemon.backend().is_remote() {
+                        devices.with_backend_signers()
+                    } else {
+                        devices
+                    }
                     .into(),
                 );
                 Task::none()

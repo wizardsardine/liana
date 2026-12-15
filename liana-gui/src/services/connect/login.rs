@@ -15,7 +15,7 @@ use crate::{
         cache::coins_to_cache,
         settings::{self, SettingsError},
     },
-    daemon::DaemonError,
+    daemon::{Daemon, DaemonError},
     dir::{LianaDirectory, NetworkDirectory},
     t,
 };
@@ -92,6 +92,7 @@ pub enum Message {
                 api::Wallet,
                 /* coins to cache */ ListCoinsResult,
                 api::UserSettings,
+                /* settings of the user agent */ Option<serde_json::Value>,
             ),
             Error,
         >,
@@ -218,8 +219,8 @@ impl LianaLiteLogin {
                         }
                         Ok(BackendState::WalletExists(client, wallet, coins, settings)) => {
                             return Task::perform(
-                                async move { (client, wallet, coins, settings) },
-                                |(c, w, coins, s)| Message::Run(Ok((c, w, coins, s))),
+                                with_remote_settings(client, wallet, coins, settings),
+                                |res| Message::Run(Ok(res)),
                             );
                         }
                         Err(e) => {
@@ -365,8 +366,8 @@ impl LianaLiteLogin {
                         }
                         Ok(BackendState::WalletExists(client, wallet, coins, settings)) => {
                             return Task::perform(
-                                async move { Ok((client, wallet, coins, settings)) },
-                                Message::Run,
+                                with_remote_settings(client, wallet, coins, settings),
+                                |res| Message::Run(Ok(res)),
                             );
                         }
                         Err(e) => {
@@ -496,6 +497,26 @@ impl LianaLiteLogin {
         .push(content)
         .into()
     }
+}
+
+/// Adds the settings the backend stores for this user agent, which hold the signing devices.
+async fn with_remote_settings(
+    client: BackendWalletClient,
+    wallet: api::Wallet,
+    coins: ListCoinsResult,
+    settings: api::UserSettings,
+) -> (
+    BackendWalletClient,
+    api::Wallet,
+    ListCoinsResult,
+    api::UserSettings,
+    Option<serde_json::Value>,
+) {
+    let remote_settings = client.fetch_settings().await.unwrap_or_else(|e| {
+        tracing::error!("Failed to fetch the settings, using the default ones: {e}");
+        None
+    });
+    (client, wallet, coins, settings, remote_settings)
 }
 
 pub async fn connect(
