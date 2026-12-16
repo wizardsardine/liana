@@ -399,6 +399,8 @@ fn installer_2() -> Vec<Entry> {
         opt("btn_send_for_approval(msg)",     btn::btn_send_for_approval),
         opt("btn_keep_changes(msg)",          btn::btn_keep_changes),
         opt("btn_send_invitation(msg)",       btn::btn_send_invitation),
+        opt("btn_scan_response(msg)",         btn::btn_scan_response),
+        opt("btn_back_to_request(msg)",       btn::btn_back_to_request),
     ]
 }
 
@@ -413,6 +415,7 @@ fn entries() -> Vec<Entry> {
         req("list_entry_card(content, Some(accent), EntryWidth::Standard)",                 || btn::list_entry_card(text::new::caption("Entry"), Some(accent), EntryWidth::Standard)),
         opt("btn_show_qr_section(Some(\"tooltip\"), msg)",                                  |m| btn::btn_show_qr_section(Some("tooltip"), m)),
         opt("btn_show_qr_section(None, msg)",                                               |m| btn::btn_show_qr_section(None::<String>, m)),
+        opt("btn_add_qr_signer(msg)",                                                       btn::btn_add_qr_signer),
         opt("device(content, msg)",                                                         |m| btn::device(text::new::caption("Device"), m)),
         opt("device_with_height(content, msg, 60)",                                         |m| btn::device_with_height(text::new::caption("Device"), m, 60)),
         opt("device_with_height_clickable(content, msg, None, false)",                      |m| btn::device_with_height_clickable(text::new::caption("Device"), m, None, false)),
