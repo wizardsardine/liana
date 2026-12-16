@@ -235,12 +235,27 @@ fn modal_entries_b() -> Sample<8> {
 }
 
 #[rustfmt::skip]
+fn modal_entries_c() -> Sample<8> {
+    [
+        (key_entry(KeySourceKind::Airgapped, None, None),                                                                                                          "liana_ui::component::modal::key_entry(Airgapped)"),
+        (at(SIGN_MODAL_W, modal::airgapped_signer_entry(Some(fingerprint_label()), Some("Coldcard Q"), Some(DEVICE), DeviceStatus::None, Some(()))),              "liana_ui::component::modal::airgapped_signer_entry(Some(fp), Some(model), Some(alias), None), width 680"),
+        (at(SIGN_MODAL_W, modal::deletable_device_entry(Some(fingerprint_label()), Some("Ledger"), Some(DEVICE), DeviceStatus::None, Some(()), true, Some(()))),  "liana_ui::component::modal::deletable_device_entry(removable: true), width 680"),
+        (at(SIGN_MODAL_W, modal::deletable_device_entry(Some(fingerprint_label()), Some("Ledger"), Some(DEVICE), DeviceStatus::Unrelated, None, false, None)),  "liana_ui::component::modal::deletable_device_entry(removable: false), width 680"),
+        (at(SIGN_MODAL_W, modal::deletable_airgapped_signer_entry(Some(fingerprint_label()), Some("Coldcard Q"), Some(DEVICE), DeviceStatus::None, Some(()), Some(()))), "liana_ui::component::modal::deletable_airgapped_signer_entry(), width 680"),
+        (at(SIGN_MODAL_W, modal::add_qr_signer_entry(Some(|| ()))),                                                                                                "liana_ui::component::modal::add_qr_signer_entry(), width 680"),
+        (at(SIGN_MODAL_W, modal::sign_qr_entry(Some(|| ()))),                                                                                                      "liana_ui::component::modal::sign_qr_entry(), width 680"),
+        (modal_sample(modal::import_xpub_qr_entry(None, Some(|| ()))),                                                                                             "liana_ui::component::modal::import_xpub_qr_entry(None)"),
+    ]
+}
+
+#[rustfmt::skip]
 crate::debug_pages!(
-    (ENTRY_LIST_1,    layout_page("List entries 1/3",  [vec![debug_section("List entries", list_entries_a())]])),
-    (ENTRY_LIST_2,    layout_page("List entries 2/3",  [vec![debug_section("List entries", list_entries_b())]])),
-    (ENTRY_LIST_3,    layout_page("List entries 3/3",  [vec![debug_section("Register entries", register_entries())]])),
+    (ENTRY_LIST_1,    layout_page("List entries 1/3",   [vec![debug_section("List entries", list_entries_a())]])),
+    (ENTRY_LIST_2,    layout_page("List entries 2/3",   [vec![debug_section("List entries", list_entries_b())]])),
+    (ENTRY_LIST_3,    layout_page("List entries 3/3",   [vec![debug_section("Register entries", register_entries())]])),
     (ENTRY_DEVICES_1, layout_page("Device entries 1/2", [vec![debug_section("Device entries", device_entries_a())]])),
     (ENTRY_DEVICES_2, layout_page("Device entries 2/2", [vec![debug_section("Device entries", device_entries_b())]])),
-    (ENTRY_MODAL_1,   layout_page("Modal entries 1/2", [vec![debug_section("Modal entries", modal_entries_a())]])),
-    (ENTRY_MODAL_2,   layout_page("Modal entries 2/2", [vec![debug_section("Modal entries", modal_entries_b())]])),
+    (ENTRY_MODAL_1,   layout_page("Modal entries 1/3",  [vec![debug_section("Modal entries", modal_entries_a())]])),
+    (ENTRY_MODAL_2,   layout_page("Modal entries 2/3",  [vec![debug_section("Modal entries", modal_entries_b())]])),
+    (ENTRY_MODAL_3,   layout_page("Modal entries 3/3",  [vec![debug_section("Modal entries", modal_entries_c())]])),
 );
