@@ -51,16 +51,17 @@ pub fn verify_address_modal<'a>(
     derivation_index: ChildNumber,
     qr_section_open: bool,
 ) -> Element<'a, Message> {
-    let mut entries = Column::new().spacing(10);
-    if hws.is_empty() && devices.is_empty() {
-        entries = entries.push(row![
+    let device_rows: Element<'a, Message> = if hws.is_empty() && devices.is_empty() {
+        row![
             Space::fill_width(),
             modal_no_devices_placeholder(),
             Space::fill_width()
-        ]);
+        ]
+        .into()
     } else {
+        let mut rows = Column::new().spacing(VSpacing::S);
         for (i, hw) in hws.iter().enumerate() {
-            entries = entries.push(hw::hw_list_view_verify_address(
+            rows = rows.push(hw::hw_list_view_verify_address(
                 i,
                 hw,
                 if let HardwareWallet::Supported { fingerprint, .. } = hw {
@@ -70,49 +71,50 @@ pub fn verify_address_modal<'a>(
                 },
             ));
         }
-    }
-    for device in devices {
-        let fingerprint = device.fingerprint;
-        let status = if verified.contains(&fingerprint) {
-            DeviceStatus::Selected
-        } else {
-            DeviceStatus::None
-        };
-        entries = entries.push(modal::airgapped_signer_entry(
-            Some(format!("#{fingerprint}")),
-            Some(device.label()),
-            keys_aliases.get(&fingerprint).or(device.alias.as_ref()),
-            status,
-            Some(Message::VerifyOnDevice(fingerprint)),
-        ));
-    }
+        for device in devices {
+            let fingerprint = device.fingerprint;
+            let status = if verified.contains(&fingerprint) {
+                DeviceStatus::Selected
+            } else {
+                DeviceStatus::None
+            };
+            rows = rows.push(modal::airgapped_signer_entry(
+                Some(format!("#{fingerprint}")),
+                Some(device.label()),
+                keys_aliases.get(&fingerprint).or(device.alias.as_ref()),
+                status,
+                Some(Message::VerifyOnDevice(fingerprint)),
+            ));
+        }
+        rows.into()
+    };
 
-    entries = entries.push(optional_section(
+    let options = optional_section(
         qr_section_open,
         t!("common-other-options"),
         || Message::ShowQrOptSection(true),
         || Message::ShowQrOptSection(false),
-    ));
-    if qr_section_open {
-        entries = entries.push(btn_show_qr_section(
+    );
+    let show_qr = qr_section_open.then(|| {
+        btn_show_qr_section(
             Some(t!("receive-specter-diy-tooltip")),
             Some(Message::ShowAddressQrCode(AddressQrSource::WithIndex(
                 address.clone(),
                 derivation_index,
             ))),
-        ));
-    }
+        )
+    });
+    let entries = column![device_rows, options, show_qr].spacing(VSpacing::S);
 
-    let content = Column::new()
-        .push_maybe(warning.map(|w| warn(Some(w))))
-        .push(receive::modal::verify_address_modal(
-            address,
-            &derivation_index,
-            Message::Clipboard(address.to_string()),
-        ))
-        .push(text(t!("receive-select-device")).width(Length::Fill))
-        .push(entries)
-        .spacing(20)
+    let warning = warning.map(|w| warn(Some(w)));
+    let header = receive::modal::verify_address_modal(
+        address,
+        &derivation_index,
+        Message::Clipboard(address.to_string()),
+    );
+    let prompt = text(t!("receive-select-device")).width(Length::Fill);
+    let content = column![warning, header, prompt, entries]
+        .spacing(VSpacing::L)
         .width(Length::Fill);
     modal::modal_view(
         Some(t!("receive-verify-address")),
