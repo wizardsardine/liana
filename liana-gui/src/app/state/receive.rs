@@ -662,11 +662,12 @@ impl VerifyAddressModal {
         }
     }
 
-    /// A click outside leaves a running QR exchange, not the modal.
+    /// A click outside leaves a running device check, not the modal.
     fn on_blur(&self) -> view::Message {
         match &self.modal {
             Some(DeviceCheckModal::Bip377(_)) => view::Message::Airgap(AirgapMessage::Cancel),
-            _ => view::Message::Close,
+            Some(DeviceCheckModal::AddressQr(..)) => view::Message::CloseDeviceCheck,
+            None => view::Message::Close,
         }
     }
 
@@ -811,6 +812,13 @@ impl NewAddressSubModal {
             NewAddressSubModal::Qr(m) => m.view(),
         }
     }
+
+    fn on_blur(&self) -> view::Message {
+        match self {
+            NewAddressSubModal::Verify(m) => m.on_blur(),
+            NewAddressSubModal::Qr(_) => view::Message::Close,
+        }
+    }
 }
 
 /// Modal for a freshly generated address. The user enters a label, then the address
@@ -952,7 +960,7 @@ impl NewAddressModal {
                 // and reappears once the sub-modal is closed.
                 if let Some(sub) = sub {
                     modal::Modal::new(Container::new(base).center(Length::Fill), sub.view())
-                        .on_blur(Some(view::Message::Close))
+                        .on_blur(Some(sub.on_blur()))
                         .into()
                 } else {
                     base
