@@ -6,7 +6,7 @@ use std::{
         atomic::{AtomicBool, AtomicU8, Ordering},
         Arc, Mutex,
     },
-    task::{Context, Poll, Waker},
+    task::{Context, Poll},
     thread,
     time::{Duration, Instant},
 };
@@ -21,9 +21,9 @@ use bwk_qr::{
     decoder::{Decoded, Decoder},
     image::Image,
 };
-use crossbeam::channel;
 use iced::{futures::Stream, widget::image, Subscription};
 use serde::{Deserialize, Serialize};
+use tokio::sync::mpsc;
 
 const CAPTURE: Config = Config {
     min_fps: 24,
@@ -198,39 +198,71 @@ impl CameraScanner {
     }
 }
 
-type SharedWaker = Arc<Mutex<Option<Waker>>>;
+#[derive(Default)]
+struct PendingEvents {
+    important: VecDeque<CameraEvent>,
+    progress: Option<Progress>,
+    frame: Option<(u32, Vec<u8>)>,
+}
+
+impl PendingEvents {
+    fn push(&mut self, event: CameraEvent) {
+        match event {
+            CameraEvent::Frame { side, rgba } => self.frame = Some((side, rgba)),
+            CameraEvent::Progress(progress) => self.progress = Some(progress),
+            CameraEvent::Payload(_) | CameraEvent::Failure(_) => self.important.push_back(event),
+        }
+    }
+
+    fn pop(&mut self) -> Option<CameraEvent> {
+        if let Some(event) = self.important.pop_front() {
+            return Some(event);
+        }
+        if let Some(progress) = self.progress.take() {
+            return Some(CameraEvent::Progress(progress));
+        }
+        self.frame
+            .take()
+            .map(|(side, rgba)| CameraEvent::Frame { side, rgba })
+    }
+}
+
+fn camera_channel(stop: Arc<AtomicBool>) -> (CameraSender, CameraListener) {
+    let pending = Arc::new(Mutex::new(PendingEvents::default()));
+    let (notify_tx, notify_rx) = mpsc::channel(1);
+    (
+        CameraSender {
+            pending: pending.clone(),
+            notify: notify_tx,
+        },
+        CameraListener {
+            pending,
+            notify: notify_rx,
+            stop,
+        },
+    )
+}
 
 fn scan(target: &ScanTarget) -> CameraListener {
-    let (sender, receiver) = channel::unbounded();
-    let waker = SharedWaker::default();
     let stop = Arc::new(AtomicBool::new(false));
-    let sender = CameraSender {
-        sender,
-        waker: waker.clone(),
-    };
+    let (sender, listener) = camera_channel(stop.clone());
     let failure = sender.clone();
     let (camera, flip) = (target.camera.clone(), target.flip.clone());
-    let thread_stop = stop.clone();
     if let Err(error) = thread::Builder::new()
         .name("liana-qr-camera".to_owned())
-        .spawn(move || run_camera(&camera, &flip, &thread_stop, &sender))
+        .spawn(move || run_camera(&camera, &flip, &stop, &sender))
     {
         failure.send(CameraEvent::Failure(CameraFailure::Capture(
             error.to_string(),
         )));
     }
-    CameraListener {
-        receiver,
-        waker,
-        stop,
-        pending: VecDeque::new(),
-    }
+    listener
 }
 
 #[derive(Clone)]
 struct CameraSender {
-    sender: channel::Sender<CameraEvent>,
-    waker: SharedWaker,
+    pending: Arc<Mutex<PendingEvents>>,
+    notify: mpsc::Sender<()>,
 }
 
 impl CameraSender {
@@ -242,19 +274,15 @@ impl CameraSender {
             CameraEvent::Failure(failure) => log::error!("camera stopped: {failure}"),
             _ => {}
         }
-        if self.sender.send(event).is_ok() {
-            if let Some(waker) = self.waker.lock().expect("poisoned").clone() {
-                waker.wake();
-            }
-        }
+        self.pending.lock().expect("poisoned").push(event);
+        let _ = self.notify.try_send(());
     }
 }
 
 struct CameraListener {
-    receiver: channel::Receiver<CameraEvent>,
-    waker: SharedWaker,
+    pending: Arc<Mutex<PendingEvents>>,
+    notify: mpsc::Receiver<()>,
     stop: Arc<AtomicBool>,
-    pending: VecDeque<CameraEvent>,
 }
 
 impl Stream for CameraListener {
@@ -262,19 +290,17 @@ impl Stream for CameraListener {
 
     fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
         let this = self.get_mut();
-        *this.waker.lock().expect("poisoned") = Some(cx.waker().clone());
-        let disconnected = loop {
-            match this.receiver.try_recv() {
-                Ok(event) => this.pending.push_back(event),
-                Err(channel::TryRecvError::Empty) => break false,
-                Err(channel::TryRecvError::Disconnected) => break true,
+        loop {
+            if let Some(event) = this.pending.lock().expect("poisoned").pop() {
+                return Poll::Ready(Some(event));
             }
-        };
-        drop_duplicate_events(&mut this.pending);
-        match this.pending.pop_front() {
-            Some(event) => Poll::Ready(Some(event)),
-            None if disconnected => Poll::Ready(None),
-            None => Poll::Pending,
+            match this.notify.poll_recv(cx) {
+                Poll::Ready(Some(())) => continue,
+                Poll::Ready(None) => {
+                    return Poll::Ready(this.pending.lock().expect("poisoned").pop());
+                }
+                Poll::Pending => return Poll::Pending,
+            }
         }
     }
 }
@@ -283,25 +309,6 @@ impl Drop for CameraListener {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Release);
     }
-}
-
-fn drop_duplicate_events(events: &mut VecDeque<CameraEvent>) {
-    let last_frame = events
-        .iter()
-        .rposition(|event| matches!(event, CameraEvent::Frame { .. }));
-    let last_progress = events
-        .iter()
-        .rposition(|event| matches!(event, CameraEvent::Progress(_)));
-    let mut index = 0;
-    events.retain(|event| {
-        let keep = match event {
-            CameraEvent::Frame { .. } => Some(index) == last_frame,
-            CameraEvent::Progress(_) => Some(index) == last_progress,
-            CameraEvent::Payload(_) | CameraEvent::Failure(_) => true,
-        };
-        index += 1;
-        keep
-    });
 }
 
 fn run_camera(id: &CameraId, flip: &SharedFlip, stop: &AtomicBool, sender: &CameraSender) {
@@ -415,15 +422,16 @@ fn draw_scan_guide(side: u32, rgba: &mut [u8]) {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::VecDeque;
+    use std::sync::{atomic::AtomicBool, Arc};
 
     use bwk_bbqr::Progress;
     use bwk_camera::{capture::Stage, error::Error as CaptureError};
     use bwk_qr::image::Image;
+    use iced::futures::StreamExt;
 
     use crate::airgap::camera::{
-        draw_scan_guide, drop_duplicate_events, preview, CameraEvent, CameraFailure, Flip,
-        SharedFlip, PREVIEW_MAX_SIDE,
+        camera_channel, draw_scan_guide, preview, CameraEvent, CameraFailure, Flip, SharedFlip,
+        PREVIEW_MAX_SIDE,
     };
 
     fn frame(side: u32) -> CameraEvent {
@@ -440,9 +448,10 @@ mod tests {
         })
     }
 
-    #[test]
-    fn a_batch_keeps_every_message_and_the_last_frame_in_order() {
-        let mut events = VecDeque::from([
+    #[tokio::test]
+    async fn pending_events_keep_every_message_and_only_the_latest_frame() {
+        let (sender, mut listener) = camera_channel(Arc::new(AtomicBool::new(false)));
+        for event in [
             frame(1),
             progress(0),
             CameraEvent::Payload(vec![1]),
@@ -450,17 +459,33 @@ mod tests {
             progress(1),
             CameraEvent::Payload(vec![2]),
             frame(3),
-        ]);
-        drop_duplicate_events(&mut events);
+        ] {
+            sender.send(event);
+        }
+        drop(sender);
+
+        let mut received = Vec::new();
+        while let Some(event) = listener.next().await {
+            received.push(event);
+        }
         assert_eq!(
-            events,
-            VecDeque::from([
+            received,
+            vec![
                 CameraEvent::Payload(vec![1]),
-                progress(1),
                 CameraEvent::Payload(vec![2]),
+                progress(1),
                 frame(3),
-            ])
+            ]
         );
+    }
+
+    #[tokio::test]
+    async fn dropping_the_sender_wakes_and_ends_the_listener() {
+        let (sender, mut listener) = camera_channel(Arc::new(AtomicBool::new(false)));
+        let task = tokio::spawn(async move { listener.next().await });
+        tokio::task::yield_now().await;
+        drop(sender);
+        assert_eq!(task.await.unwrap(), None);
     }
 
     #[test]

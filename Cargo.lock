@@ -3653,7 +3653,6 @@ dependencies = [
  "bwk-camera",
  "bwk-qr",
  "chrono",
- "crossbeam",
  "dirs",
  "email_address",
  "flate2",
