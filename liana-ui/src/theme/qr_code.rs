@@ -22,14 +22,14 @@ pub fn received_cell(theme: &Theme) -> container::Style {
     filled_cell(theme.colors.progress_bars.bar)
 }
 
-pub fn latest_cell(_theme: &Theme) -> container::Style {
-    filled_cell(Color::WHITE)
+pub fn latest_cell(theme: &Theme) -> container::Style {
+    filled_cell(theme.colors.text.primary)
 }
 
-pub fn missing_cell(_theme: &Theme) -> container::Style {
+pub fn missing_cell(theme: &Theme) -> container::Style {
     container::Style {
         border: Border {
-            color: Color::WHITE,
+            color: theme.colors.text.primary,
             width: CELL_BORDER,
             radius: CELL_RADIUS.into(),
             ..Default::default()
