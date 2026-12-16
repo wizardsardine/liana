@@ -174,6 +174,12 @@ impl State for CreateSpendPanel {
             // We still send this message to the current step below to update the values directly.
         }
 
+        if let Message::DevicesRecorded(wallet) = &message {
+            for step in self.steps.iter_mut() {
+                step.reload_wallet(wallet.clone());
+            }
+        }
+
         if let Some(step) = self.steps.get_mut(self.current) {
             return step.update(daemon, cache, message);
         }

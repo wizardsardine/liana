@@ -8,8 +8,6 @@ use liana::miniscript::bitcoin::{
 };
 use liana_ui::{component::form, widget::modal, widget::*};
 
-use crate::daemon::model::LabelsLoader;
-use crate::dir::LianaDirectory;
 use crate::{
     airgap::device::Answer,
     app::{
@@ -25,13 +23,13 @@ use crate::{
         view,
         wallet::Wallet,
     },
+    daemon::{
+        model::{LabelItem, Labelled, LabelsLoader},
+        Daemon,
+    },
     device::{self, Device},
+    dir::LianaDirectory,
     hw::{HardwareWallet, HardwareWallets},
-};
-
-use crate::daemon::{
-    model::{LabelItem, Labelled},
-    Daemon,
 };
 
 const PREV_ADDRESSES_PAGE_SIZE: usize = 20;
@@ -450,6 +448,19 @@ impl State for ReceivePanel {
                 }
                 Task::none()
             }
+            Message::DevicesRecorded(wallet) => {
+                self.wallet = wallet.clone();
+                match &mut self.modal {
+                    Modal::VerifyAddress(m) => {
+                        m.update(daemon, cache, Message::DevicesRecorded(wallet))
+                    }
+                    Modal::NewAddress(m) => m
+                        .verify_sub_mut()
+                        .map(|v| v.update(daemon, cache, Message::DevicesRecorded(wallet)))
+                        .unwrap_or_else(Task::none),
+                    _ => Task::none(),
+                }
+            }
             _ => match &mut self.modal {
                 Modal::VerifyAddress(m) => m.update(daemon, cache, message),
                 Modal::NewAddress(m) => m
@@ -757,6 +768,10 @@ impl VerifyAddressModal {
                 } else {
                     Task::none()
                 }
+            }
+            Message::DevicesRecorded(wallet) => {
+                self.wallet = wallet;
+                Task::none()
             }
             _ => Task::none(),
         }
