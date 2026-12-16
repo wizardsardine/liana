@@ -586,19 +586,29 @@ impl SelectKeySource {
             .form_account
             .unwrap_or(ChildNumber::from_hardened_idx(0).expect("hardcoded"));
         self.airgapped_signer = Some(signer);
-        self.select_airgapped_account(account);
+        if !self.select_airgapped_account(account) && !self.select_first_airgapped_account() {
+            self.airgapped_signer = None;
+            self.error = Some(crate::t!("installer-xpub-wrong-derivation-path"));
+            return Task::none();
+        }
         self.on_next()
     }
 
-    fn select_airgapped_account(&mut self, account: ChildNumber) {
+    fn select_first_airgapped_account(&mut self) -> bool {
+        (0..modal::LIANA_ACCOUNTS)
+            .map(|i| ChildNumber::from_hardened_idx(i).expect("hardcoded"))
+            .any(|account| self.select_airgapped_account(account))
+    }
+
+    fn select_airgapped_account(&mut self, account: ChildNumber) -> bool {
         let Some(signer) = self.airgapped_signer.as_ref() else {
             log::warn!("account {account} picked with no scanned signing device");
-            return;
+            return false;
         };
         let path = derivation_path(self.network, account);
         let Some((_, xpub)) = signer.keys.iter().find(|(candidate, _)| *candidate == path) else {
             log::warn!("account {account} is not among the scanned signing device's keys");
-            return;
+            return false;
         };
         self.form_account = Some(account);
         self.details_error = None;
@@ -610,6 +620,7 @@ impl SelectKeySource {
             key: xpub_with_origin(signer.fingerprint, &path, xpub),
             account: Some(account),
         }));
+        true
     }
 
     fn on_select_enter_xpub(&mut self) -> Task<Message> {
@@ -915,14 +926,21 @@ impl SelectKeySource {
         Task::none()
     }
     fn on_account(&mut self, index: ChildNumber) -> Task<Message> {
-        self.form_account = Some(index);
         match self.focus {
-            Focus::Device(fg) => Task::done(Self::route(SelectKeySourceMessage::FetchFromDevice(
-                fg, index,
-            ))),
-            Focus::GenerateHotKey => self.on_fetch_from_hotsigner(index),
+            Focus::Device(fg) => {
+                self.form_account = Some(index);
+                Task::done(Self::route(SelectKeySourceMessage::FetchFromDevice(
+                    fg, index,
+                )))
+            }
+            Focus::GenerateHotKey => {
+                self.form_account = Some(index);
+                self.on_fetch_from_hotsigner(index)
+            }
             Focus::ScanAirgapped => {
-                self.select_airgapped_account(index);
+                if !self.select_airgapped_account(index) {
+                    self.details_error = Some(crate::t!("installer-xpub-wrong-derivation-path"));
+                }
                 Task::none()
             }
             _ => Task::none(),
@@ -972,6 +990,10 @@ impl SelectKeySource {
         if self.step == Step::Details {
             self.step = Step::Select;
             self.focus = Focus::None;
+            self.airgapped_signer = None;
+            self.selected_key = SelectedKey::None;
+            self.form_account = None;
+            self.details_error = None;
 
             self.form_safety_net_token.value = "".to_string();
             self.form_safety_net_token.valid = true;
