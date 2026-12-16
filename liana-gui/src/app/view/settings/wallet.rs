@@ -283,8 +283,7 @@ fn expire_message_units(sequence: u32) -> Vec<String> {
     }
 }
 
-pub const REGISTER_DEVICE_CARD_WIDTH: f32 =
-    STANDARD_ENTRY_WIDTH + 2.0 * card::SIMPLE_PADDING as f32;
+const REGISTER_DEVICE_CARD_WIDTH: f32 = STANDARD_ENTRY_WIDTH + 2.0 * card::SIMPLE_PADDING as f32;
 
 pub fn register_wallet_modal<'a>(
     warning: Option<&Error>,

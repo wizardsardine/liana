@@ -22,7 +22,7 @@ use crate::{
         error::Error,
         view::{
             message::{Message, SettingsMessage},
-            settings::{wallet::REGISTER_DEVICE_CARD_WIDTH, SETTING_MSG},
+            settings::SETTING_MSG,
             warning::warn,
         },
         wallet::Wallet,
@@ -43,6 +43,9 @@ pub fn devices_settings<'a>(
     let warning = warning.map(|w| warn(Some(w)));
 
     // A locked device shows how to unlock it, it is recorded once unlocked.
+    let has_locked = hws
+        .iter()
+        .any(|hw| matches!(hw, HardwareWallet::Locked { .. }));
     let locked = hws
         .iter()
         .filter(|hw| matches!(hw, HardwareWallet::Locked { .. }))
@@ -105,7 +108,7 @@ pub fn devices_settings<'a>(
             _ => None,
         })
         .collect();
-    let no_device = wallet.devices.is_empty() && unrelated.is_empty();
+    let no_device = !has_locked && wallet.devices.is_empty() && unrelated.is_empty();
     let entries = unrelated
         .into_iter()
         .fold(entries, |col, (fingerprint, kind)| {
@@ -255,7 +258,5 @@ pub fn remove_device_modal<'a>(fingerprint: Fingerprint) -> Element<'a, Message>
     ]
     .spacing(HSpacing::M);
     let confirm = column![question, buttons].spacing(VSpacing::M);
-    card::simple(confirm)
-        .width(REGISTER_DEVICE_CARD_WIDTH)
-        .into()
+    modal::modal_view(None::<String>, None, None, modal::ModalWidth::M, confirm)
 }
