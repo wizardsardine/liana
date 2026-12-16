@@ -28,8 +28,8 @@ use crate::{
     app::{
         config as gui_config,
         settings::{
-            self, update_settings_file, AuthConfig, LianaSettings, SettingsError, WalletId,
-            WalletSettings,
+            self, update_remote_settings, update_settings_file, AuthConfig, LianaSettings,
+            SettingsError, WalletId, WalletSettings,
         },
         state::settings::wallet::{record_devices, DeviceStore},
         wallet::wallet_name,
@@ -896,15 +896,14 @@ pub async fn create_remote_wallet(
     };
     update_settings_file(&network_datadir, |mut settings: LianaSettings| {
         settings.wallets.push(wallet_settings.clone());
-        for device in ctx.airgapped_devices() {
-            save_seen_device(&mut settings.devices, device);
-        }
         settings
     })
     .await
     .map_err(|e| Error::Unexpected(e.to_string()))?;
 
     info!("Settings file created");
+
+    store_remote_devices(&remote_backend, ctx.airgapped_devices()).await;
 
     let backend = remote_backend.inner_client();
     if let Err(e) = update_connect_cache(
@@ -982,15 +981,14 @@ pub async fn import_remote_wallet(
     };
     update_settings_file(&network_datadir, |mut settings: LianaSettings| {
         settings.wallets.push(wallet_settings.clone());
-        for device in ctx.airgapped_devices() {
-            save_seen_device(&mut settings.devices, device);
-        }
         settings
     })
     .await
     .map_err(|e| Error::Unexpected(e.to_string()))?;
 
     info!("Settings file created");
+
+    store_remote_devices(&backend, ctx.airgapped_devices()).await;
 
     // create liana GUI configuration file
     let gui_config_path = network_datadir
@@ -1027,6 +1025,22 @@ pub async fn import_remote_wallet(
     };
 
     Ok(wallet_settings)
+}
+
+async fn store_remote_devices(daemon: &(dyn Daemon + Sync + Send), devices: Vec<Device>) {
+    if devices.is_empty() {
+        return;
+    }
+    if let Err(e) = update_remote_settings::<LianaSettings, _>(daemon, |mut settings| {
+        for device in devices {
+            save_seen_device(&mut settings.devices, device);
+        }
+        settings
+    })
+    .await
+    {
+        error!("Failed to store signing devices on remote backend: {e}");
+    }
 }
 
 pub fn create_and_write_file(path: &Path, data: &[u8]) -> Result<(), Error> {
