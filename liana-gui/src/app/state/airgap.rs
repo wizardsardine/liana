@@ -84,16 +84,14 @@ impl AirgapModal {
         variant: Variant,
     ) -> Result<(Self, Task<Message>), Error> {
         let settings_path = GlobalSettings::path(datadir);
+        let (display, camera) = GlobalSettings::load_airgap(&settings_path);
         let exchange = Exchange::new(request, request_id());
         let modal = Self {
             fingerprint,
             title,
             variant,
-            animation: AnimatedQr::new(
-                exchange.payload()?,
-                GlobalSettings::load_airgap_display(&settings_path),
-            )?,
-            camera: GlobalSettings::load_airgap_camera(&settings_path),
+            animation: AnimatedQr::new(exchange.payload()?, display)?,
+            camera,
             exchange,
             phase: Phase::ShowRequest,
             scanner: None,
@@ -131,9 +129,9 @@ impl AirgapModal {
                 if let Some(scanner) = &self.scanner {
                     scanner.set_flip(flip);
                 }
-                self.save_settings();
+                return self.save_settings();
             }
-            Message::SaveSettings => self.save_settings(),
+            Message::SaveSettings => return self.save_settings(),
             Message::Scan => self.start_scan(),
             Message::Cameras(cameras) => self.cameras = Some(cameras),
             Message::RetryCamera => {
@@ -145,7 +143,7 @@ impl AirgapModal {
                     self.start_scan();
                 }
             }
-            Message::SelectCamera(name) => self.select_camera(name),
+            Message::SelectCamera(name) => return self.select_camera(name),
             Message::Camera(event) => self.on_camera_event(event),
             Message::Back => self.back_to_request(),
             Message::Cancel => self.finish(AirgapOutcome::Cancelled),
@@ -188,16 +186,28 @@ impl AirgapModal {
         }
     }
 
-    fn select_camera(&mut self, name: String) {
-        if let Err(e) = GlobalSettings::update_airgap_camera(&self.settings_path, &name) {
-            log::warn!("could not save the camera: {e}");
-        }
+    fn select_camera(&mut self, name: String) -> Task<Message> {
+        let path = self.settings_path.clone();
+        let camera_name = name.clone();
+        let save = Task::future(async move {
+            match tokio::task::spawn_blocking(move || {
+                GlobalSettings::update_airgap_camera(&path, &camera_name)
+            })
+            .await
+            {
+                Ok(Ok(())) => {}
+                Ok(Err(e)) => log::warn!("could not save the camera: {e}"),
+                Err(e) => log::warn!("could not save the camera: {e}"),
+            }
+        })
+        .discard();
         let scanned = self.camera().ok().map(|camera| camera.id.clone());
         self.camera = Some(name);
         let picked = self.camera().ok().map(|camera| &camera.id);
         if self.phase == Phase::Scanning && picked != scanned.as_ref() {
             self.start_scan();
         }
+        save
     }
 
     fn back_to_request(&mut self) {
@@ -230,12 +240,21 @@ impl AirgapModal {
             .ok_or(CameraFailure::Unavailable)
     }
 
-    fn save_settings(&self) {
-        if let Err(e) =
-            GlobalSettings::update_airgap_display(&self.settings_path, self.animation.settings())
-        {
-            log::warn!("could not save the display settings: {e}");
-        }
+    fn save_settings(&self) -> Task<Message> {
+        let path = self.settings_path.clone();
+        let display = self.animation.settings().clone();
+        Task::future(async move {
+            match tokio::task::spawn_blocking(move || {
+                GlobalSettings::update_airgap_display(&path, &display)
+            })
+            .await
+            {
+                Ok(Ok(())) => {}
+                Ok(Err(e)) => log::warn!("could not save the display settings: {e}"),
+                Err(e) => log::warn!("could not save the display settings: {e}"),
+            }
+        })
+        .discard()
     }
 
     fn stop_camera(&mut self) {

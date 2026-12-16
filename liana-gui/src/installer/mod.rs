@@ -260,24 +260,32 @@ impl LianaInstaller {
         if seen.is_empty() {
             return Task::none();
         }
-        let mut devices =
-            match LianaSettings::from_file(&self.datadir.network_directory(self.network)) {
-                Ok(settings) => settings.devices,
-                Err(SettingsError::NotFound) => return Task::none(),
+        let datadir = self.datadir.clone();
+        let network = self.network;
+        Task::future(async move {
+            let network_dir = datadir.network_directory(network);
+            let existing =
+                tokio::task::spawn_blocking(move || LianaSettings::from_file(&network_dir)).await;
+            let mut devices = match existing {
+                Ok(Ok(settings)) => settings.devices,
+                Ok(Err(SettingsError::NotFound)) => return,
+                Ok(Err(e)) => {
+                    warn!("Failed to read the settings to record the signing devices: {e}");
+                    return;
+                }
                 Err(e) => {
                     warn!("Failed to read the settings to record the signing devices: {e}");
-                    return Task::none();
+                    return;
                 }
             };
-        let mut changed = false;
-        for device in &seen {
-            changed |= save_seen_device(&mut devices, device.clone());
-        }
-        if !changed {
-            return Task::none();
-        }
-        let store = DeviceStore::SettingsFile(self.datadir.clone(), self.network);
-        Task::future(async move {
+            let mut changed = false;
+            for device in &seen {
+                changed |= save_seen_device(&mut devices, device.clone());
+            }
+            if !changed {
+                return;
+            }
+            let store = DeviceStore::SettingsFile(datadir, network);
             if let Err(e) = record_devices::<LianaSettings>(store, seen).await {
                 warn!("Failed to record the signing devices: {e}");
             }
@@ -1210,7 +1218,13 @@ mod tests {
         );
         let settings_file = network_dir.path().join(SETTINGS_FILE_NAME);
 
-        assert!(into_stream(installer.record_devices(vec![ledger.clone()])).is_none());
+        let record = |devices: Vec<Device>| async {
+            if let Some(mut stream) = into_stream(installer.record_devices(devices)) {
+                while stream.next().await.is_some() {}
+            }
+        };
+
+        record(vec![ledger.clone()]).await;
         assert!(!settings_file.exists());
 
         std::fs::write(
@@ -1218,11 +1232,12 @@ mod tests {
             serde_json::to_vec(&LianaSettings::default()).unwrap(),
         )
         .unwrap();
-        let mut stream = into_stream(installer.record_devices(vec![ledger.clone()])).unwrap();
-        while stream.next().await.is_some() {}
+        record(vec![ledger.clone()]).await;
         let settings = LianaSettings::from_file(&network_dir).unwrap();
         assert_eq!(settings.devices, vec![ledger.clone()]);
 
-        assert!(into_stream(installer.record_devices(vec![ledger])).is_none());
+        record(vec![ledger.clone()]).await;
+        let settings = LianaSettings::from_file(&network_dir).unwrap();
+        assert_eq!(settings.devices, vec![ledger]);
     }
 }

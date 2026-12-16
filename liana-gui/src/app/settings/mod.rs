@@ -633,24 +633,24 @@ pub mod global {
             Self::update(path, |s| s.locale = Some(locale.code().to_string()), true)
         }
 
-        pub fn load_airgap_display(path: &PathBuf) -> QrSettings {
-            let mut ret = None;
-            if let Err(e) = Self::update(path, |s| ret = s.airgap_display.clone(), false) {
-                tracing::error!("Failed to load the air-gap display settings: {e}");
+        pub fn load_airgap(path: &PathBuf) -> (QrSettings, Option<String>) {
+            let mut display = None;
+            let mut camera = None;
+            if let Err(e) = Self::update(
+                path,
+                |s| {
+                    display = s.airgap_display.clone();
+                    camera = s.airgap_camera.clone();
+                },
+                false,
+            ) {
+                tracing::error!("Failed to load the air-gap settings: {e}");
             }
-            ret.unwrap_or_default()
+            (display.unwrap_or_default(), camera)
         }
 
         pub fn update_airgap_display(path: &PathBuf, display: &QrSettings) -> Result<(), String> {
             Self::update(path, |s| s.airgap_display = Some(display.clone()), true)
-        }
-
-        pub fn load_airgap_camera(path: &PathBuf) -> Option<String> {
-            let mut ret = None;
-            if let Err(e) = Self::update(path, |s| ret = s.airgap_camera.clone(), false) {
-                tracing::error!("Failed to load the air-gap camera: {e}");
-            }
-            ret
         }
 
         pub fn update_airgap_camera(path: &PathBuf, camera: &str) -> Result<(), String> {
@@ -985,8 +985,8 @@ mod test {
             env::temp_dir().join(format!("liana-airgap-display-{}.json", std::process::id()));
         let _ = std::fs::remove_file(&path);
         assert_eq!(
-            GlobalSettings::load_airgap_display(&path),
-            QrSettings::default()
+            GlobalSettings::load_airgap(&path),
+            (QrSettings::default(), None)
         );
         let display = QrSettings {
             density: QrDensity::High,
@@ -999,10 +999,9 @@ mod test {
         };
         GlobalSettings::update_airgap_display(&path, &display).unwrap();
         GlobalSettings::update_airgap_camera(&path, "Integrated Camera").unwrap();
-        assert_eq!(GlobalSettings::load_airgap_display(&path), display);
         assert_eq!(
-            GlobalSettings::load_airgap_camera(&path).as_deref(),
-            Some("Integrated Camera")
+            GlobalSettings::load_airgap(&path),
+            (display, Some("Integrated Camera".to_owned()))
         );
         std::fs::remove_file(&path).unwrap();
     }
