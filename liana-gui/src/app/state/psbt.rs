@@ -281,6 +281,16 @@ impl PsbtState {
                 self.tx
                     .refresh_status(&self.wallet.main_descriptor, cache.blockheight());
             }
+            Message::DevicesRecorded(wallet) => {
+                self.wallet = wallet.clone();
+                if let Some(modal) = self.modal.as_mut() {
+                    return modal.as_mut().update(
+                        daemon,
+                        Message::DevicesRecorded(wallet),
+                        &mut self.tx,
+                    );
+                }
+            }
             _ => {
                 if let Some(modal) = self.modal.as_mut() {
                     return modal.as_mut().update(daemon.clone(), message, &mut self.tx);
@@ -753,6 +763,9 @@ impl Modal for SignModal {
                     self.error = Some(e.into());
                 }
             },
+            Message::DevicesRecorded(wallet) => {
+                self.wallet = wallet;
+            }
             _ => {}
         };
         Task::none()
