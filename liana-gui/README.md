@@ -9,6 +9,9 @@ are:
 - [`fontconfig`](https://www.freedesktop.org/wiki/Software/fontconfig/) for access to fonts (On Debian/Ubuntu `apt install libfontconfig1-dev`)
 - [`libudev-dev`](https://www.freedesktop.org/software/systemd/man/libudev.html) to communicate with devices through USB (On Debian/Ubuntu `apt install libudev-dev`)
 
+Your user also needs permission to open the signing device, see [Give Liana access to USB devices on
+Linux](https://docs.lianawallet.com/guides/troubleshooting/device-not-detected/#give-liana-access-to-usb-devices-on-linux).
+
 In addition, if you want to build the project from source, you will need:
 - [`pkg-config`](https://www.freedesktop.org/wiki/Software/pkg-config/) (On Debian/Ubuntu `apt install pkg-config`)
 
@@ -28,7 +31,8 @@ If the software is started with no parameter and no data directory is detected, 
 will be spawned that will guide you in the processing of configuring Liana.
 
 If the software is started and a reachable `lianad` is running, it will plug to it via `lianad`'s
-JSONRPC interface.
+JSONRPC interface. See [Attach Liana to a running
+lianad](https://docs.lianawallet.com/developers/run-lianad/#attach-liana-to-a-running-lianad).
 
 The environment variable `LOG_LEVEL` with values `error`, `warn`, `info`, `debug`, `trace`, overrides the log settings from the config file.
 
