@@ -13,7 +13,7 @@ use liana::{
     descriptors::{LianaDescriptor, LianaPolicy},
     miniscript::bitcoin::{self, Network},
 };
-use liana_ui::widget::Element;
+use liana_ui::{component::panels::home::WalletOrigin, widget::Element};
 use lianad::config::{BitcoinBackend, BitcoindConfig, BitcoindRpcAuth, Config};
 use std::{collections::HashMap, fmt::Debug, ops::Deref};
 use tokio::runtime::Handle;
@@ -24,17 +24,20 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use crate::{
+    airgap,
     app::{
         config as gui_config,
         settings::{
             self, update_settings_file, AuthConfig, LianaSettings, SettingsError, WalletId,
             WalletSettings,
         },
+        state::settings::wallet::{record_devices, DeviceStore},
         wallet::wallet_name,
     },
-    backup::Backup,
+    backup::bip139::Bip139Backup,
     daemon::{Daemon, DaemonError},
     delete,
+    device::{save_device, save_seen_device, Device},
     dir::LianaDirectory,
     hw::{HardwareWalletConfig, HardwareWalletMessage, HardwareWallets},
     node::bitcoind::Bitcoind,
@@ -93,7 +96,8 @@ pub enum NextState {
         datadir: LianaDirectory,
         network: bitcoin::Network,
         internal_bitcoind: Option<Bitcoind>,
-        backup: Option<Backup>,
+        backup: Option<Bip139Backup>,
+        wallet_origin: Option<WalletOrigin>,
         wallet_settings: WalletSettings,
     },
     Launcher {
@@ -251,13 +255,44 @@ impl LianaInstaller {
         Task::none()
     }
 
+    /// Records the devices seen in the settings file of the network, if there is one already.
+    fn record_devices(&self, seen: Vec<Device>) -> Task<Message> {
+        if seen.is_empty() {
+            return Task::none();
+        }
+        let mut devices =
+            match LianaSettings::from_file(&self.datadir.network_directory(self.network)) {
+                Ok(settings) => settings.devices,
+                Err(SettingsError::NotFound) => return Task::none(),
+                Err(e) => {
+                    warn!("Failed to read the settings to record the signing devices: {e}");
+                    return Task::none();
+                }
+            };
+        let mut changed = false;
+        for device in &seen {
+            changed |= save_seen_device(&mut devices, device.clone());
+        }
+        if !changed {
+            return Task::none();
+        }
+        let store = DeviceStore::SettingsFile(self.datadir.clone(), self.network);
+        Task::future(async move {
+            if let Err(e) = record_devices::<LianaSettings>(store, seen).await {
+                warn!("Failed to record the signing devices: {e}");
+            }
+        })
+        .discard()
+    }
+
     fn update_internal(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::HardwareWallets(msg) => {
                 let update = matches!(&msg, &HardwareWalletMessage::List(_));
+                let record = self.record_devices(msg.seen_devices());
                 match self.hws.update(msg) {
                     Ok(cmd) => {
-                        let task_1 = cmd.map(Message::HardwareWallets);
+                        let task_1 = Task::batch([record, cmd.map(Message::HardwareWallets)]);
                         let mut task_2 = Task::none();
                         if update {
                             task_2 = self
@@ -537,6 +572,7 @@ impl Installer<'_, Message> for LianaInstaller {
                     network: self.network,
                     internal_bitcoind: internal_bitcoind.clone(),
                     backup: self.context.backup.take(),
+                    wallet_origin: self.context.wallet_origin.take(),
                     wallet_settings: (**settings).clone(),
                 })
             }
@@ -588,7 +624,7 @@ pub async fn install_local_wallet(
         .as_ref()
         .expect("Context must have a descriptor at this point");
 
-    let hardware_wallets = ctx
+    let mut hardware_wallets: Vec<HardwareWalletConfig> = ctx
         .hws
         .iter()
         .filter_map(|(kind, fingerprint, token)| {
@@ -597,7 +633,27 @@ pub async fn install_local_wallet(
                 .map(|token| HardwareWalletConfig::new(kind, *fingerprint, token))
         })
         .collect();
+    let mut airgapped_signers = ctx.airgapped_devices();
+    if let Some(backup) = &ctx.backup {
+        for account in &backup.accounts {
+            for restored in backup.airgapped_devices(account) {
+                save_device(&mut airgapped_signers, restored);
+            }
+            for restored in backup.hardware_wallets(account) {
+                if !hardware_wallets.iter().any(|known| {
+                    known.kind == restored.kind && known.fingerprint == restored.fingerprint
+                }) {
+                    hardware_wallets.push(restored);
+                }
+            }
+        }
+    }
 
+    let preferences = ctx
+        .backup
+        .as_ref()
+        .map(|backup| backup.preferences())
+        .unwrap_or_default();
     let wallet_settings = WalletSettings {
         name: wallet_name(descriptor),
         alias: Some(ctx.wallet_alias.clone()),
@@ -607,8 +663,11 @@ pub async fn install_local_wallet(
         hardware_wallets,
         remote_backend_auth: None,
         start_internal_bitcoind: Some(ctx.internal_bitcoind.is_some()),
-        fiat_price: None,
-        encrypted_backup_privacy_mode: ctx.encrypted_backup_privacy_mode,
+        fiat_price: preferences.fiat_price,
+        encrypted_backup_privacy_mode: preferences
+            .encrypted_backup_privacy_mode
+            .unwrap_or(ctx.encrypted_backup_privacy_mode),
+        hide_buy_sell: false,
     };
 
     let cfg: lianad::config::Config = extract_daemon_config(&ctx, &wallet_settings)?;
@@ -690,6 +749,9 @@ pub async fn install_local_wallet(
     // create liana GUI settings file
     update_settings_file(&network_datadir, |mut settings: LianaSettings| {
         settings.wallets.push(wallet_settings.clone());
+        for device in airgapped_signers {
+            save_seen_device(&mut settings.devices, device);
+        }
         settings
     })
     .await
@@ -769,18 +831,16 @@ pub async fn create_remote_wallet(
     }
 
     let pks: Vec<_> = ctx
-        .keys
-        .values()
-        .filter_map(|key| {
-            key.provider_key.as_ref().map(|pk| ProviderKey {
-                fingerprint: key.master_fingerprint.to_string(),
-                uuid: pk.uuid.clone(),
-                token: pk.token.clone(),
-                provider: Provider {
-                    uuid: pk.provider.uuid.clone(),
-                    name: pk.provider.name.clone(),
-                },
-            })
+        .provider_keys
+        .iter()
+        .map(|(fingerprint, pk)| ProviderKey {
+            fingerprint: fingerprint.to_string(),
+            uuid: pk.uuid.clone(),
+            token: pk.token.clone(),
+            provider: Provider {
+                uuid: pk.provider.uuid.clone(),
+                name: pk.provider.name.clone(),
+            },
         })
         .collect();
     let wallet = remote_backend
@@ -834,9 +894,13 @@ pub async fn create_remote_wallet(
         start_internal_bitcoind: None,
         fiat_price: None,
         encrypted_backup_privacy_mode: ctx.encrypted_backup_privacy_mode,
+        hide_buy_sell: false,
     };
     update_settings_file(&network_datadir, |mut settings: LianaSettings| {
         settings.wallets.push(wallet_settings.clone());
+        for device in ctx.airgapped_devices() {
+            save_seen_device(&mut settings.devices, device);
+        }
         settings
     })
     .await
@@ -917,9 +981,13 @@ pub async fn import_remote_wallet(
         start_internal_bitcoind: None,
         fiat_price: None,
         encrypted_backup_privacy_mode: ctx.encrypted_backup_privacy_mode,
+        hide_buy_sell: false,
     };
     update_settings_file(&network_datadir, |mut settings: LianaSettings| {
         settings.wallets.push(wallet_settings.clone());
+        for device in ctx.airgapped_devices() {
+            save_seen_device(&mut settings.devices, device);
+        }
         settings
     })
     .await
@@ -1030,6 +1098,7 @@ pub enum Error {
     CannotGetAvailablePort(String),
     Unexpected(String),
     HardwareWallet(async_hwi::Error),
+    Airgap(airgap::error::Error),
     Backup(bip138::Error),
 }
 
@@ -1048,6 +1117,12 @@ impl From<jsonrpc::Error> for Error {
 impl From<async_hwi::Error> for Error {
     fn from(error: async_hwi::Error) -> Self {
         Error::HardwareWallet(error)
+    }
+}
+
+impl From<airgap::error::Error> for Error {
+    fn from(error: airgap::error::Error) -> Self {
+        Error::Airgap(error)
     }
 }
 
@@ -1084,7 +1159,59 @@ impl std::fmt::Display for Error {
             Self::CannotCreateFile(e) => write!(f, "Failed to create file: {e}"),
             Self::Unexpected(e) => write!(f, "Unexpected: {e}"),
             Self::HardwareWallet(e) => write!(f, "Hardware Wallet: {e}"),
+            Self::Airgap(e) => write!(f, "Signing device: {e}"),
             Self::Backup(e) => write!(f, "Backup: {e:?}"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::str::FromStr;
+
+    use async_hwi::DeviceKind;
+    use iced::futures::StreamExt;
+    use iced_runtime::task::into_stream;
+    use liana::{
+        miniscript::bitcoin::{bip32::Fingerprint, Network},
+        temp_dir::TempDir,
+    };
+
+    use crate::{
+        app::settings::{LianaSettings, SETTINGS_FILE_NAME},
+        device::Device,
+        dir::LianaDirectory,
+        installer::{Installer, LianaInstaller, UserFlow},
+    };
+
+    #[tokio::test]
+    async fn the_installer_records_the_seen_devices_in_an_existing_settings_file() {
+        let tmp_dir = TempDir::new();
+        let data_dir = LianaDirectory::new(tmp_dir.path().to_path_buf());
+        let network_dir = data_dir.network_directory(Network::Signet);
+        network_dir.init().unwrap();
+        let (installer, _) =
+            LianaInstaller::new(data_dir, Network::Signet, None, UserFlow::ShareXpubs);
+        let ledger = Device::from_usb(
+            DeviceKind::Ledger,
+            Fingerprint::from_str("daba2d5f").unwrap(),
+            None,
+        );
+        let settings_file = network_dir.path().join(SETTINGS_FILE_NAME);
+
+        assert!(into_stream(installer.record_devices(vec![ledger.clone()])).is_none());
+        assert!(!settings_file.exists());
+
+        std::fs::write(
+            &settings_file,
+            serde_json::to_vec(&LianaSettings::default()).unwrap(),
+        )
+        .unwrap();
+        let mut stream = into_stream(installer.record_devices(vec![ledger.clone()])).unwrap();
+        while stream.next().await.is_some() {}
+        let settings = LianaSettings::from_file(&network_dir).unwrap();
+        assert_eq!(settings.devices, vec![ledger.clone()]);
+
+        assert!(into_stream(installer.record_devices(vec![ledger])).is_none());
     }
 }

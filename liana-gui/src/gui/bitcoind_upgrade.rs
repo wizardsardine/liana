@@ -356,6 +356,7 @@ mod tests {
             start_internal_bitcoind,
             fiat_price: None,
             encrypted_backup_privacy_mode: false,
+            hide_buy_sell: false,
         }
     }
 
