@@ -1,204 +1,223 @@
-# Quickly try out Liana in a test environment
+# Try Liana on signet
 
+> [!NOTE]
+> This file is a copy of the [Liana documentation](https://docs.lianawallet.com/). Do not edit it: [`contrib/doc/README.md`](../contrib/doc/README.md) says how to update it. Its text is under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
-*(Updated on  of 2023)*
+Build a throwaway wallet on signet, spend its coins through the recovery path, and delete it afterwards.
 
-This document is a short set of instructions for trying out Liana on Bitcoin signet, a test network using value-less bitcoins. It does not attempt to
-give any nuance, details or describe alternative configurations.
+Source: https://docs.lianawallet.com/guides/recovery/signet/
 
-This guide will make use Liana as a "hot wallet", and use the "Liana managed" `bitcoind` option.
-You can find [here](./SIGNING_DEVICES.md) the list of supported signing devices.
-If you'd like to try out Liana using emulators of
-hardware signing device you can use the [Specter
-simulator](https://github.com/cryptoadvance/specter-diy/blob/master/docs/simulator.md) or the
-[Ledger "Speculos" emulator](https://github.com/LedgerHQ/speculos).
-(emulators of the other hardware signers will work too when we finish their integration)
+Signet coins have no value, so you can rehearse a recovery for free, alone or
+with the person who would do it. You need
+[Liana installed](https://docs.lianawallet.com/get-started/install/) on each computer that takes part.
 
-## Step 0: preparation
+## Create a signet wallet
 
-### System dependencies
+### Switch the launcher to signet
 
-*If you are using Windows or MacOS, you can skip this step.*
-*If you are using a somewhat recent Debian/Ubuntu, Arch/Manjaro/Endeavor, NixOS distribution or similar, you can skip this step.*
+Start Liana. In the network list at the top right of the launcher, select
+**signet**. Liana shows `THIS IS A SIGNET WALLET, COINS HAVE NO VALUE` at the top
+of the window.
 
-Here is a list of the system dependencies: the tools and libraries you need to have installed on
-your system to follow the guide if you are running a Linux that isn't Debian- or Arch- based.
+### Start a new wallet
 
-- GUI requirements, see the link to projects below to search for the name of your distribution's packages.
-    - [`fontconfig`](https://www.freedesktop.org/wiki/Software/fontconfig/)
-    - [Libudev](https://www.freedesktop.org/software/systemd/man/libudev.html)
-- Running binaries requires GLIBC >= 2.31 (Ubuntu >= 20.04 or Debian >= 11)
+Click **Select** under **Create a new Liana wallet**. If Liana already lists
+signet wallets, select **Add wallet** first.
 
-We'll use basic tools which should already be present on your system, such as:
-- `shasum`
-- `tar`
+### Select Simple inheritance
 
-To verify binaries you will also need:
-- `gpg` (On Debian/Ubuntu `apt install gpg`)
+On **Choose wallet type**, select **Simple inheritance**, then select **Next**
+on the **Introduction** screen.
 
-### Throwaway folder
+### Set both keys to one hot key
 
-You can follow the guide from any folder of your choice. We recommend creating a new dedicated folder you
-can wipe easily after testing.
+On **Set keys**, select **Set** next to **Primary key**. In
+**Select key source**, select **Other options**, then
+**Generate hot key stored on this computer**
+([not recommended for a wallet that holds real bitcoin](https://docs.lianawallet.com/devices/hot-key/#before-you-start)),
+then **Apply**. Select **Set** next to **Inheritance key**. Select the same key
+under **Already used sources**.
 
-If you are using a Linux terminal:
-```
-mkdir liana_quicktry
-cd liana_quicktry
-```
+> [!TIP]
+> **Rehearsing with your signing devices?**
+>
+> Select your signing devices under **Detected devices** instead. Most need
+> their test-network app or setting first, which your device's page in
+> [Signing devices](https://docs.lianawallet.com/devices/) covers. Without it, Liana shows an error such as
+> `Failed to fetch key. Switch network on device and retry`. With no device at
+> hand, Liana also detects two emulators running on the same computer: Ledger's
+> [Speculos](https://github.com/LedgerHQ/speculos) on port `9999`, and the
+> [Specter DIY simulator](https://github.com/cryptoadvance/specter-diy/blob/master/docs/simulator.md)
+> on port `8789`.
 
+### Shorten the timelock
 
-## Step 1: Liana installer
+Select the duration next to **Available after inactivity of ~**, which reads
+`1y`. In the field next to **blocks**, enter `6` in place of `52596`, then
+select **Apply**. The path now reads `1h`.
 
-Get the Liana software for your system on the [Wizardsardine website](https://wizardsardine.com/liana).
+For a rehearsal with someone else, enter 144 blocks (about 1 day) instead, so
+they have time to act. Select **Next**.
 
-A note for **Linux users only**: released binaries may not be working on your system if it is
-running a too old glibc. In this case you may have to build from source. See the [short section
-about this in the usage documentation](USAGE.md#a-note-on-linux-binaries-and-glibc-version).
+### Back up the seed phrase and the descriptor
 
-For every file available on the website, there is an accompanying `.asc` file with the same
-name on our [Github release page](https://github.com/wizardsardine/liana/releases).
+The 12 words protect nothing of value here, so tick
+**I have backed up my seed phrase** and select **Next**.
 
-if Liana version is inferior to v7:
+On the next screen, select **Back up descriptor** and keep the encrypted
+[descriptor](https://docs.lianawallet.com/learn/glossary/#descriptor) file that Liana saves. Whoever
+recovers the wallet needs it. Tick **I have backed up my descriptor** and
+select **Next**.
 
-This is a GPG signature made with Antoine Poinsot's key:
-`590B7292695AFFA5B672CBB2E13FC145CD3F4304`. This key is available elsewhere for cross-checking, such
-as on [his Twitter profile](https://twitter.com/darosior) or his [personal
-website](http://download.darosior.ninja/antoine_poinsot_0xE13FC145CD3F4304.txt). It is recommended
-you verify your download against this key.
-Example for Linux (replace the signature name with the one corresponding to your download):
-```
-gpg --keyserver hkps://keys.openpgp.org --receive 590B7292695AFFA5B672CBB2E13FC145CD3F4304
-gpg --verify liana_2.0-1_amd64.deb.asc
-```
-GPG should tell you the signature is valid for Antoine's key.
+### Select the backend your real wallet uses
 
-If GPG told you that Antoine key has expired, you should refresh it.
-Example for Linux (replace the signature name with the one corresponding to your download):
-```
-gpg --keyserver hkps://keys.openpgp.org --refresh-keys E13FC145CD3F4304
-```
+On **Choose backend**, click **Select** under the option your real wallet
+uses, so the rehearsal matches it:
 
-if Liana version is superior or equal to v7:
+- **Use Liana Connect:** Log in with an email address. Liana installs no
+  Bitcoin Core.
+- **Use your own node:** On **Bitcoin node management**, click **Select** under
+  **I want Liana to automatically install a Bitcoin node on my device**. Liana
+  downloads Bitcoin Core if needed, then syncs signet.
 
-This is a GPG signature made with Edouard Paris key:
-`5B63F3B97699C7EEF3B040B19B7F629A53E77B83`. This key is available elsewhere for cross-checking, such
-as on  his [personal website](https://edouard.paris/keys/5B63F3B97699C7EEF3B040B19B7F629A53E77B83.asc).
-It is recommended you verify your download against this key.
-Example for Linux (replace the signature name with the one corresponding to your download):
-```
-gpg --keyserver hkps://keys.openpgp.org --receive 5B63F3B97699C7EEF3B040B19B7F629A53E77B83
-gpg --verify liana_7.0-1_amd64.deb.asc
-```
-GPG should tell you the signature is valid for Edouard's key.
+[Choose a backend](https://docs.lianawallet.com/get-started/choose-a-backend/) describes both screens.
 
-If GPG told you that Edouard key has expired, you should refresh it.
-Example for Linux (replace the signature name with the one corresponding to your download):
-```
-gpg --keyserver hkps://keys.openpgp.org --refresh-keys 5B63F3B97699C7EEF3B040B19B7F629A53E77B83
-```
+### Finish the setup
 
-if Liana version is superior or equal to v9:
+Name the wallet and let Liana finish, as
+[Finish the setup](https://docs.lianawallet.com/get-started/finish-setup/) describes.
 
-```
-gpg --keyserver hkps://keys.openpgp.org --receive 5B63F3B97699C7EEF3B040B19B7F629A53E77B83
-sha256sum --check liana-9.0-shasums.txt
-gpg --verify liana-9.0-shasums.txt.asc
-```
+## Receive signet coins
 
+### Generate an address
 
-If all is good, you can run Liana!
+Select **Receive**, then **Generate address**. A signet address starts with
+`tb1`.
 
-At startup, you will have the choice between starting Liana using an existing configuration or to
-set up a new one. Choose to install Liana on a new Bitcoin network.
+### Request coins
 
-The next screen allows you to either configure a new wallet, participate in the configuration of a
-new wallet (if you are taking part in a multisig for instance), or to recover a wallet from backup.
-Choose to create a new wallet.
+Paste the address into a public signet faucet, or ask for signet coins in the
+[Liana Telegram group](https://t.me/lianabitcoin) or on the
+[Liana Discord](https://discord.gg/mfu7TFbVFY).
 
-Choose **Bitcoin Signet** as network. Now you will need to configure the primary key(s), the recovery
-key(s), and the time delay before the recovery keys become available (in # of blocks). We'll use
-only one key for both the primary and recovery paths. We'll derive both keys from a "hot signer", a
-HD wallet whose seed is stored on the laptop.
+## Spend the coins through the recovery path
 
-Click on "Set" for the primary key. Click on "This computer" and set an alias for this signer. I'll
-name it Alice but choose whatever. Set any timelock you want but preferably something very small if
-you want to try the timelocked recovery feature! I'll go for "2" as the timelock. Click on "Set" for
-the recovery key, and choose "This computer" again.
+The recovery path can spend the coin once the coin has 6 confirmations, about
+1 hour after you receive it, because its [timelock](https://docs.lianawallet.com/learn/timelocks/) counts
+from the block that confirms it. Follow
+[Recover in Liana](https://docs.lianawallet.com/guides/recovery/spend-with-recovery-path/), with the hot key
+as the recovery key and a new address of this wallet as the destination.
+Liana warns that the recovery address belongs to the same wallet. On signet,
+sign and broadcast anyway.
 
-Of course, it wouldn't make sense for a real wallet to use the same signing device to derive both
-the primary and recovery keys. Or even to use hot keys at all with a non-trivial amount of coins. We
-only do this for convenience in testing Liana on Signet. If you'd like to try out signing with a
-hardware wallet you can use the "testnet" mode of a Specter, the "Bitcoin testnet" app of a Ledger,
-or the simulator of any of them (see the links at the top of this document).
+If **Recovery** shows `No recovery path is currently available.`, wait until
+the coin has 6 confirmations.
 
-Click on next. If you want to try restoring from wallet backup later on, make sure to backup the
-mnemonic as well as the descriptor in the next two screens. Otherwise just make them happy by
-ticking the boxes. If you are using a signing device or its simulator you'll have a step for registering
-the descriptor on it.
+## Rehearse with the person who would recover
 
-You can then decide whether you would like to manage `bitcoind` yourself or let Liana configure
-and start/stop it while the GUI is being used:
-For the purpose of this guide, we will use the simpler option: to let Liana download and manage Bitcoin Core for us. It will get the software on [bitcoincore.org](https://bitcoincore.org/) and configure it in pruned mode with about 20GB of disk usage.
-A full Initial Blocks Download (Bitcoin network synchronization, from the beginning of the chain) will take place, as we are using Signet it will be pretty quick.
+### Get their key
 
-Click on continue until we finalize the installation.
+On their Liana, with **signet** selected, they select **Share xpubs**, then
+their signing device. For a hot key instead, they select
+**Generate a new seed phrase**
+([not recommended for a wallet that holds real bitcoin](https://docs.lianawallet.com/devices/hot-key/#before-you-start)),
+write down the 12 words, and tick
+**I have backed up the seed phrase, show the extended public key**. Then they
+select **Export** and send you the file.
 
+### Build the wallet with their key
 
-## Step 2: have fun
+Follow [Create a signet wallet](#create-a-signet-wallet), with a timelock of
+144 blocks. For the **Inheritance key**, select **Other options**, then
+**Import extended public key file (xpub)**, open their file, name the key, and
+select **Apply**.
 
-Once synchronized, Liana will open the wallet.
-You can generate a receive address in the "Receive" menu. You can get signet coins from the signet
-faucet at https://signet.bc-2.jp/.
+### Hand over the descriptor
 
-If you want to try the timelocked recovery path, receive some coins and wait for some blocks (2 for
-my own configuration, but it depends on what you configured previously). Then you can click on
-"recover funds" in "Settings" > "Recovery".
+Receive signet coins, then send them the descriptor file. They add the wallet
+as [Claim an inheritance](https://docs.lianawallet.com/guides/recovery/inherited-a-wallet/) describes. With
+a hot key, they enter its 12 words on **Import seed phrase**, as in
+[Restore the hot key](https://docs.lianawallet.com/devices/hot-key/#restore-the-hot-key-on-another-computer).
 
-Keep in mind that signet coins have no value!
+### Let them recover alone
 
-Signet is a network, so you can send coins to other people on signet, receive from them, etc. Feel free to explore Liana!
+Once the timelock expires, they follow
+[Recover in Liana](https://docs.lianawallet.com/guides/recovery/spend-with-recovery-path/) without your
+help.
 
+To play both roles on one computer, start a second Liana on its own data
+directory. Liana creates the folder when you start a wallet in it.
 
-## Cleanup
+* **Linux**
 
-You need to remove:
-- The Liana binary
-- its data directory
+  ```bash
+  liana-gui --datadir ~/liana-heir --signet
+  ```
 
-For a user Alice the default Liana data directory is:
+* **macOS**
 
-- /Users/Alice/Library/Application Support/Liana on MacOS
-- C:\Users\Alice\AppData\Roaming\Liana on Windows
-- /home/Alice/.liana on Linux
+  ```bash
+  /Applications/Liana.app/Contents/MacOS/Liana --datadir ~/liana-heir --signet
+  ```
 
-Assuming you used the throwaway folder as advised in step 0 and did not use custom `bitcoind` or
-Liana data directories you can wipe everything using these commands on Linux:
-```
-cd ..
-rm -rf liana_quicktry
-rm -rf ~/.liana/signet
-```
+* **Windows**
 
+  In PowerShell, in the folder that holds Liana:
 
-## Tips & Tricks
+  ```powershell
+  .\liana-16.0.exe --datadir "$HOME\liana-heir" --signet
+  ```
 
-### Simulating multiple wallets
+## Clean up
 
-You can simulate multiple wallets by using different data directories. For instance:
+> [!CAUTION]
+> **Your mainnet wallets share the data directory**
+>
+> Delete only the two `signet` folders below. The data directory also holds
+> your mainnet wallets and the seed phrase files of their hot keys.
 
-```
-./liana-gui --datadir test_alice
-./liana-gui --datadir test_bob
-./liana-gui --datadir test_charlie
- ```
-The directory will be created if it doesn't exist.
+### Delete the wallet
 
-### Building from source with `nix develop`
+On the launcher, with **signet** selected,
+[delete the wallet](https://docs.lianawallet.com/guides/multiple-wallets/#delete-a-wallet). On Liana
+Connect, tick
+**Also permanently delete this wallet from Liana Connect (for all members).**
+before you select **Delete wallet**.
 
-If you have [nix](https://nixos.org) (the package manager) installed, you can easily
-build from source as follows:
-1. `git clone https://github.com/wizardsardine/liana.git && cd liana`
-2. `nix develop` which will put you into a development shell with all dependencies available
-3. `cargo build --release` which will build `lianad`, `liana-cli`, and `liana-gui`.
-4. `target/release/liana-gui --datadir test_alice` will load up the gui and create/use `./test_alice` as the data directory for liana.
+### Delete the signet folders
+
+Close Liana, which stops the Bitcoin Core it runs. If you keep no other signet
+wallet, delete these two folders:
+
+* **Linux**
+
+  ```txt
+  ~/.liana/signet
+  ~/.liana/bitcoind/datadir/signet
+  ```
+
+* **macOS**
+
+  ```txt
+  ~/Library/Application Support/Liana/signet
+  ~/Library/Application Support/Liana/bitcoind/datadir/signet
+  ```
+
+* **Windows**
+
+  ```txt
+  %APPDATA%\Liana\signet
+  %APPDATA%\Liana\bitcoind\datadir\signet
+  ```
+
+> [!TIP]
+> **Set up only for this rehearsal?**
+>
+> A folder you created with `--datadir` holds only the rehearsal, so delete all
+> of it. If you installed Liana only for the rehearsal, delete the file you
+> downloaded, or uninstall the package.
+
+## Next steps
+
+- [Start a recovery](https://docs.lianawallet.com/guides/recovery/): Find the recovery procedure for your situation.
+- [Recover without Liana](https://docs.lianawallet.com/guides/recovery/recover-with-bitcoin-core/): Liana cannot run or sign, but you hold the descriptor and a Coldcard, a Krux or the seed phrase.
