@@ -12,7 +12,8 @@ use liana_i18n::t;
 use crate::{
     component::{
         amount::{
-            amount_with_fiat, amount_with_font, amount_with_font_blink, AmountSize, FiatAmount,
+            amount_with_fiat, amount_with_font, amount_with_font_blink, hidden_amount_with_font,
+            hidden_amount_with_font_blink, AmountSize, FiatAmount,
         },
         button::{btn_dismiss, btn_go_to_rescan, btn_reset_timelock},
         card::{self, warning},
@@ -88,6 +89,7 @@ pub fn unconfirmed_balance<'a, M: 'a>(
 }
 
 /// Progress shown while the wallet is not yet synced.
+#[derive(Clone, Copy)]
 pub enum SyncProgress {
     Blockchain(f64),
     FullScan,
@@ -114,6 +116,22 @@ pub fn balance<'a, M: Clone + 'a, F: Fn(Amount) -> FiatAmount>(
         row![blinking].wrap().into()
     } else {
         amount_with_fiat(amount, to_fiat, AmountSize::L)
+    }
+}
+
+pub fn hidden_balance<'a, M: Clone + 'a>(syncing: bool) -> Element<'a, M> {
+    const HIDDEN_FONT: TextSpec = D2_SPEC;
+    if syncing {
+        let blinking = spinner::Carousel::new(
+            Duration::from_millis(1000),
+            vec![
+                hidden_amount_with_font(HIDDEN_FONT),
+                hidden_amount_with_font_blink(HIDDEN_FONT),
+            ],
+        );
+        row![blinking].wrap().into()
+    } else {
+        row![hidden_amount_with_font(HIDDEN_FONT)].wrap().into()
     }
 }
 

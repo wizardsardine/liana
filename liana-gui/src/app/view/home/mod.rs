@@ -7,6 +7,7 @@ use liana::{miniscript::bitcoin, transaction::PaymentKind};
 use liana_ui::{
     component::{
         button::btn_see_more,
+        hideable::hideable,
         panels::home::{self, payment, SyncProgress, WalletOrigin},
         text::new,
     },
@@ -41,7 +42,7 @@ pub fn home_view<'a>(
         SyncStatus::WalletFullScan => SyncProgress::FullScan,
         _ => SyncProgress::Transactions,
     });
-    let balance = Column::new()
+    let shown = Column::new()
         .push(home::balance(
             balance,
             fiat_converter.map(|c| move |a| c.convert(a)),
@@ -56,6 +57,10 @@ pub fn home_view<'a>(
                 )
             }),
         );
+    let hidden = Column::new()
+        .push(home::hidden_balance(sync.is_some()))
+        .push_maybe(sync.map(home::syncing));
+    let balance = hideable(shown, hidden);
 
     fn recovery_warning<'a>(expiring_coins: &[bitcoin::OutPoint]) -> Element<'a, Message> {
         home::recovery_warning(
