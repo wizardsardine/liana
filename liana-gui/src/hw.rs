@@ -754,7 +754,7 @@ async fn handle_ledger_device<'a, T: async_hwi::ledger::Transport + Sync + Send 
                     kind: device.device_kind(),
                     version: Some(version),
                     reason: UnsupportedReason::Version {
-                        minimal_supported_version: "2.1.0".to_string(),
+                        minimal_supported_version: LEDGER_MIN_VERSION.to_string(),
                     },
                 })
             }
@@ -866,16 +866,15 @@ impl<T> AsRef<T> for AsRefWrap<'_, T> {
     }
 }
 
+const LEDGER_MIN_VERSION: Version = Version {
+    major: 2,
+    minor: 6,
+    patch: 0,
+    prerelease: None,
+};
+
 fn ledger_version_supported(version: &Version) -> bool {
-    if version.major >= 2 {
-        if version.major == 2 {
-            version.minor >= 1
-        } else {
-            true
-        }
-    } else {
-        false
-    }
+    *version >= LEDGER_MIN_VERSION
 }
 
 // Kind and minimal version of devices supporting tapminiscript.
