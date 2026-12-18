@@ -515,8 +515,8 @@ impl Installer<'_, Message> for LianaInstaller {
                     ChooseBackend::new(network).into(),
                     RemoteBackendLogin::new(network, destination_path.network_directory(network))
                         .into(),
-                    ImportRemoteWallet::new(network).into(),
-                    ImportDescriptor::new(network).into(),
+                    ImportRemoteWallet::new(network, destination_path.clone()).into(),
+                    ImportDescriptor::new(network, destination_path.clone()).into(),
                     RecoverMnemonic::default().into(),
                     RegisterDescriptor::new_import_wallet().into(),
                     SelectBitcoindTypeStep::new().into(),
