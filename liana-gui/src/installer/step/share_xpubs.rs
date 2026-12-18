@@ -37,6 +37,7 @@ pub struct SignerXpubs {
     next_account: ChildNumber,
     words: [&'static str; 12],
     did_backup: bool,
+    options_expanded: bool,
 }
 
 impl SignerXpubs {
@@ -48,6 +49,7 @@ impl SignerXpubs {
             xpubs: Vec::new(),
             next_account: ChildNumber::from_hardened_idx(0).unwrap(),
             did_backup: false,
+            options_expanded: false,
         }
     }
 
@@ -65,7 +67,12 @@ impl SignerXpubs {
     }
 
     pub fn view(&self) -> Element<'_, Message> {
-        view::signer_xpubs(&self.xpubs, &self.words, self.did_backup)
+        view::signer_xpubs(
+            &self.xpubs,
+            &self.words,
+            self.did_backup,
+            self.options_expanded,
+        )
     }
 }
 
@@ -130,6 +137,9 @@ impl Step for ShareXpubs {
                 if let Some(modal) = self.modal.as_mut() {
                     return modal.update(msg);
                 }
+            }
+            Message::ShowShareXpubsOptions(expanded) => {
+                self.xpubs_signer.options_expanded = expanded;
             }
             Message::UseHotSigner => {
                 self.xpubs_signer.select(self.network);
