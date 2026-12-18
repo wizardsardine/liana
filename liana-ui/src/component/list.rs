@@ -396,7 +396,7 @@ fn account_body<'a, M: 'a>(email: impl Display, connecting: bool) -> Element<'a,
 }
 
 /// Append a delete (cross) button after a [`EntryWidth::Deletable`] entry, in the reserved slot.
-fn with_delete_button<'a, M: Clone + 'a>(
+pub fn with_delete_button<'a, M: Clone + 'a>(
     entry: Element<'a, M>,
     on_delete: Option<M>,
 ) -> Element<'a, M> {
@@ -408,6 +408,15 @@ fn with_delete_button<'a, M: Clone + 'a>(
     .align_y(Alignment::Center)
     .width(Length::Shrink)
     .into()
+}
+
+/// Leaves the slot of the delete button empty after a [`EntryWidth::Deletable`] entry.
+pub fn with_delete_placeholder<'a, M: 'a>(entry: Element<'a, M>) -> Element<'a, M> {
+    row![entry, Space::with_width(button::ENTRY_DELETE_SLOT)]
+        .spacing(button::ENTRY_DELETE_GAP)
+        .align_y(Alignment::Center)
+        .width(Length::Shrink)
+        .into()
 }
 
 pub fn entry_wallet<'a, M: Clone + 'a>(

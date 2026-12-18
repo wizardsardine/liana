@@ -624,6 +624,19 @@ pub fn btn_try_other_paths<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
     btn_primary(None, t!("btn-try-other-paths"), BtnWidth::Auto, msg)
 }
 
+pub fn btn_scan_response<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
+    btn_primary(
+        Some(icon::qr_icon()),
+        t!("btn-scan-response"),
+        BtnWidth::Auto,
+        msg,
+    )
+}
+
+pub fn btn_back_to_request<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
+    btn_secondary(None, t!("btn-back-to-request"), BtnWidth::Auto, msg)
+}
+
 /// Yes button: primary. Width S.
 pub fn btn_yes<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
     btn_primary(None, t!("btn-yes"), BtnWidth::S, msg)
@@ -948,6 +961,10 @@ pub fn btn_share_xpubs<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
 
 pub fn btn_add_wallet<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
     auxiliary(Some(icon::plus_icon()), t!("btn-add-wallet"), msg)
+}
+
+pub fn btn_add_qr_signer<'a, T: Clone + 'a>(msg: Option<T>) -> Button<'a, T> {
+    auxiliary(Some(icon::qr_icon()), t!("settings-add-qr-signer"), msg)
 }
 
 /// Full-width "Show QR Code" button for an optional modal section, with an

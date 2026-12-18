@@ -153,6 +153,7 @@ sign_with_rcodesign() {
     rcodesign sign \
         --digest sha256 \
         --code-signature-flags runtime \
+        --entitlements-xml-file ../contrib/release/macos/entitlements.plist \
         --pem-source "$CODESIGN_KEY" \
         --der-source "$CODESIGN_CERT" \
         "$APP_BUNDLE/"

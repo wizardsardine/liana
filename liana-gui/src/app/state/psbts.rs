@@ -134,6 +134,12 @@ impl State for PsbtsPanel {
                     return cmd;
                 }
             }
+            Message::DevicesRecorded(wallet) => {
+                self.wallet = wallet.clone();
+                if let Some(tx) = &mut self.selected_tx {
+                    return tx.update(daemon, cache, Message::DevicesRecorded(wallet));
+                }
+            }
             _ => {
                 if let Some(tx) = &mut self.selected_tx {
                     return tx.update(daemon, cache, message);
