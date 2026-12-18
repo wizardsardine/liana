@@ -13,6 +13,10 @@ The device must support [BIP-377](https://github.com/bitcoin/bips/pull/2353) mes
 - **Importing a key**, when creating a wallet: choose "Import xpub by QR code" in the key step. The
   device sends the keys of its first ten accounts at once, so you can switch to another account
   afterwards without scanning again.
+- **Decrypting a wallet backup**, when importing an encrypted backup file: in "Other options",
+  choose "Import xpub by QR code". The device sends the keys at the derivation paths stored in the
+  backup and at its first ten accounts, and Liana decrypts the backup if one of them is a key of the
+  wallet.
 - **Registering the wallet** on the device, at the end of wallet creation and later from the wallet
   settings (for example after the descriptor changed), or from the details of a device not yet
   registered, in the "Signing devices" settings section. A device answering that a wallet is

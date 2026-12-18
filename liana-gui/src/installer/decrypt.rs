@@ -10,11 +10,12 @@ use bip138::{
     backend::{Active as Miniscript, Backend},
     Decrypted, EncryptedBackup, EncryptedMetadata,
 };
+use bip377::request;
 use iced::{
     alignment::{self, Horizontal},
     clipboard,
     widget::{column, row, tooltip, Column, Space},
-    Length, Task,
+    Length, Subscription, Task,
 };
 use liana::{
     bip39::Mnemonic,
@@ -40,11 +41,17 @@ use liana_ui::{
     spacing::{HSpacing, VSpacing},
     theme,
     widget::{modal::Modal, Button, Container, Element, Row, SpaceExt},
+    Variant,
 };
 
 use crate::{
-    app::state::export::ExportModal,
+    airgap::device::Answer,
+    app::state::{
+        airgap::{AirgapModal, AirgapOutcome, Message as AirgapMessage},
+        export::ExportModal,
+    },
     backup::{self, bip139::Bip139Backup},
+    dir::LianaDirectory,
     export::ImportExportType,
     hw::{HardwareWallet, HardwareWallets},
     installer,
@@ -65,10 +72,12 @@ enum Focus {
     ImportXpub,
     Xpub,
     Mnemonic,
+    ScanXpub,
 }
 
 pub struct DecryptModal {
     network: Network,
+    liana_directory: LianaDirectory,
     error: Option<Error>,
     bytes: Vec<u8>,
     /// Paths stored in the backup, or the default one when it stores none.
@@ -89,6 +98,8 @@ pub struct DecryptModal {
     other_paths_asked: BTreeSet<Fingerprint>,
     show_options: bool,
     import_xpub_error: Option<String>,
+    scan_xpub_error: Option<String>,
+    airgap: Option<AirgapModal>,
     xpub: Value<String>,
     xpub_busy: bool,
     mnemonic: Value<String>,
@@ -126,6 +137,8 @@ pub enum Decrypt {
     MnemonicStatus(Option<DecryptWarning> /* error */, Option<Fingerprint>),
     MnemonicAck(bool),
     SelectImportXpub,
+    SelectScanXpub,
+    Airgap(AirgapMessage),
     UnexpectedPayload(Decrypted),
     InvalidDescriptor,
     ContentNotSupported,
@@ -264,7 +277,7 @@ fn decrypt_with_seed(
 }
 
 impl DecryptModal {
-    pub fn new(bytes: Vec<u8>, network: Network) -> Self {
+    pub fn new(bytes: Vec<u8>, network: Network, liana_directory: LianaDirectory) -> Self {
         let mut error = None;
         let mut derivation_paths = match EncryptedMetadata::from_encrypted_payload(&bytes) {
             Ok(metadata) => metadata.derivation_paths,
@@ -278,6 +291,7 @@ impl DecryptModal {
         }
         Self {
             network,
+            liana_directory,
             error,
             bytes,
             derivation_paths,
@@ -289,6 +303,8 @@ impl DecryptModal {
             other_paths_asked: BTreeSet::new(),
             show_options: false,
             import_xpub_error: None,
+            scan_xpub_error: None,
+            airgap: None,
             xpub: Value::default(),
             xpub_busy: false,
             mnemonic: Value::default(),
@@ -375,6 +391,9 @@ impl DecryptModal {
                     Focus::ImportXpub => {
                         self.import_xpub_error = Some(s.message());
                     }
+                    Focus::ScanXpub => {
+                        self.scan_xpub_error = Some(s.message());
+                    }
                     Focus::Xpub => self.update_xpub_error(s),
                     Focus::Mnemonic | Focus::None => {}
                 }
@@ -404,6 +423,7 @@ impl DecryptModal {
             Decrypt::SelectXpub => {
                 self.focus = Focus::Xpub;
                 self.import_xpub_error = None;
+                self.scan_xpub_error = None;
                 Task::none()
             }
             Decrypt::PasteXpub => clipboard::read().map(|m| {
@@ -418,6 +438,7 @@ impl DecryptModal {
             Decrypt::SelectMnemonic => {
                 self.focus = Focus::Mnemonic;
                 self.import_xpub_error = None;
+                self.scan_xpub_error = None;
                 Task::none()
             }
             Decrypt::PasteMnemonic => clipboard::read().map(|m| {
@@ -431,11 +452,14 @@ impl DecryptModal {
             Decrypt::SelectImportXpub => {
                 self.focus = Focus::ImportXpub;
                 self.import_xpub_error = None;
+                self.scan_xpub_error = None;
                 let modal = ExportModal::new(None, ImportExportType::ImportXpubs(self.network));
                 let launch = modal.launch(false);
                 self.modal = Some(modal);
                 launch
             }
+            Decrypt::SelectScanXpub => self.on_select_scan_xpub(),
+            Decrypt::Airgap(action) => self.on_airgap(action),
             Decrypt::CloseModal => {
                 self.modal = None;
                 Task::none()
@@ -450,11 +474,75 @@ impl DecryptModal {
             | Decrypt::Close => Task::none(),
         }
     }
+    fn on_select_scan_xpub(&mut self) -> Task<installer::Message> {
+        self.focus = Focus::ScanXpub;
+        self.import_xpub_error = None;
+        self.scan_xpub_error = None;
+        let request = request::Body::GetKeys(request::GetKeys {
+            keys: self.liana_common_paths(),
+        });
+        match AirgapModal::new(
+            None,
+            crate::t!("device-import-xpub-qr"),
+            request,
+            &self.liana_directory,
+            Variant::Liana,
+        ) {
+            Ok((modal, task)) => {
+                self.airgap = Some(modal);
+                task.map(|action| Decrypt::Airgap(action).into())
+            }
+            Err(e) => {
+                self.scan_xpub_error = Some(e.to_string());
+                Task::none()
+            }
+        }
+    }
+    fn on_airgap(&mut self, action: AirgapMessage) -> Task<installer::Message> {
+        let Some(modal) = self.airgap.as_mut() else {
+            return Task::none();
+        };
+        let task = modal
+            .update(action)
+            .map(|action| Decrypt::Airgap(action).into());
+        match modal.outcome.take() {
+            Some(AirgapOutcome::Answer(answer)) => {
+                self.airgap = None;
+                match *answer {
+                    Answer::Xpubs(signer) => {
+                        let xpubs = signer.keys.into_iter().map(|(_, xpub)| xpub).collect();
+                        Task::batch([task, self.update_xpubs(xpubs)])
+                    }
+                    _ => task,
+                }
+            }
+            Some(AirgapOutcome::Cancelled) => {
+                self.airgap = None;
+                task
+            }
+            None => task,
+        }
+    }
+    pub fn subscription(&self) -> Subscription<installer::Message> {
+        match &self.airgap {
+            Some(modal) => modal
+                .subscription()
+                .map(|action| Decrypt::Airgap(action).into()),
+            None => Subscription::none(),
+        }
+    }
     pub fn view<'a>(
         &'a self,
         content: Element<'a, installer::Message>,
     ) -> Element<'a, installer::Message> {
-        if let Some(mo) = &self.modal {
+        if let Some(airgap) = &self.airgap {
+            Modal::new(
+                content,
+                crate::view::airgap::modal(airgap, |action| Decrypt::Airgap(action).into()),
+            )
+            .on_blur(Some(Decrypt::Airgap(AirgapMessage::Cancel).into()))
+            .into()
+        } else if let Some(mo) = &self.modal {
             mo.view(content)
         } else {
             // the offer sits over the decrypt card itself, so both modals show
@@ -815,6 +903,11 @@ fn optional_content(state: &DecryptModal) -> Container<'static, installer::Messa
         ))
         .spacing(5);
 
+    let scan = modal::import_xpub_qr_entry(
+        state.scan_xpub_error.clone(),
+        Some(|| Decrypt::SelectScanXpub.into()),
+    );
+
     let import = modal::import_xpub_entry(
         state.import_xpub_error.clone(),
         None,
@@ -843,6 +936,8 @@ fn optional_content(state: &DecryptModal) -> Container<'static, installer::Messa
 
     let col = column![
         airgap_hint,
+        Space::with_height(modal::V_SPACING),
+        scan,
         Space::with_height(modal::V_SPACING),
         import,
         Space::with_height(modal::V_SPACING),
@@ -948,6 +1043,10 @@ mod tests {
         },
         utils::default_derivation_path,
     };
+
+    fn new_modal(bytes: Vec<u8>, network: Network) -> DecryptModal {
+        DecryptModal::new(bytes, network, LianaDirectory::new(env::temp_dir()))
+    }
 
     fn descriptor() -> LianaDescriptor {
         LianaDescriptor::from_str(ENCRYPTED_ASSETS_DESCRIPTOR).unwrap()
@@ -1077,7 +1176,7 @@ mod tests {
         let signet_default = vec![default_derivation_path(Network::Signet)];
 
         // the old format stores every path, common ones included
-        let modal = DecryptModal::new(test_asset("v0.bed"), Network::Signet);
+        let modal = new_modal(test_asset("v0.bed"), Network::Signet);
         assert!(modal.error.is_none());
         assert_eq!(
             modal.derivation_paths,
@@ -1085,15 +1184,15 @@ mod tests {
         );
 
         // the encoder leaves out the common paths
-        let modal = DecryptModal::new(test_asset("v1.bip138"), Network::Signet);
+        let modal = new_modal(test_asset("v1.bip138"), Network::Signet);
         assert!(modal.error.is_none());
         assert_eq!(modal.derivation_paths, signet_default);
         let bytes = encrypt(&[descriptor().descriptor()]);
-        let modal = DecryptModal::new(bytes, Network::Signet);
+        let modal = new_modal(bytes, Network::Signet);
         assert!(modal.error.is_none());
         assert_eq!(modal.derivation_paths, signet_default);
 
-        let modal = DecryptModal::new(b"not a backup".to_vec(), Network::Signet);
+        let modal = new_modal(b"not a backup".to_vec(), Network::Signet);
         assert!(matches!(modal.error, Some(Error::InvalidEncoding)));
         assert_eq!(modal.derivation_paths, signet_default);
     }
@@ -1115,7 +1214,7 @@ mod tests {
             .encrypt()
             .unwrap()
             .bytes;
-        let modal = DecryptModal::new(bytes, Network::Bitcoin);
+        let modal = new_modal(bytes, Network::Bitcoin);
         assert_eq!(modal.derivation_paths, vec![custom.clone()]);
 
         // the stored paths first, then the 10 Liana accounts
@@ -1153,7 +1252,7 @@ mod tests {
     #[test]
     fn modal_paths_stored_liana_path() {
         // a stored Liana path is not tried twice
-        let modal = DecryptModal::new(test_asset("v0.bed"), Network::Signet);
+        let modal = new_modal(test_asset("v0.bed"), Network::Signet);
         let liana_common_paths = modal.liana_common_paths();
         assert_eq!(liana_common_paths.len(), 10);
         assert_eq!(
@@ -1220,7 +1319,7 @@ mod tests {
     }
 
     fn modal_with_device(fingerprint: Fingerprint) -> DecryptModal {
-        let mut modal = DecryptModal::new(test_asset("v1.bip138"), Network::Signet);
+        let mut modal = new_modal(test_asset("v1.bip138"), Network::Signet);
         modal.devices.insert(fingerprint, Arc::new(FakeDevice));
         modal
     }
@@ -1295,7 +1394,7 @@ mod tests {
             registered: None,
             alias: None,
         };
-        let mut modal = DecryptModal::new(test_asset("v1.bip138"), Network::Signet);
+        let mut modal = new_modal(test_asset("v1.bip138"), Network::Signet);
         let mut hws = HardwareWallets::new(LianaDirectory::new(env::temp_dir()), Network::Signet);
         hws.list.push(plugged(Arc::new(FakeDevice)));
         let _ = modal.update_devices(&mut hws);
@@ -1319,7 +1418,7 @@ mod tests {
     #[test]
     fn mnemonic_not_offered() {
         let fingerprint = Fingerprint::from([1, 2, 3, 4]);
-        let mut modal = DecryptModal::new(test_asset("v1.bip138"), Network::Signet);
+        let mut modal = new_modal(test_asset("v1.bip138"), Network::Signet);
         modal.mnemonic.value = UNRELATED_MNEMONIC.into();
         let _ = modal.update(Decrypt::MnemonicStatus(
             Some(DecryptWarning::MnemonicCannotDecrypt),
@@ -1344,7 +1443,7 @@ mod tests {
         ))
         .unwrap();
         let bytes = encrypt(&[descriptor.descriptor()]);
-        let modal = DecryptModal::new(bytes.clone(), Network::Signet);
+        let modal = new_modal(bytes.clone(), Network::Signet);
 
         assert!(matches!(
             decrypt_with_seed(&bytes, &seed, Network::Signet, modal.liana_common_paths()),

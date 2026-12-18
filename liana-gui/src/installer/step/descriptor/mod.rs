@@ -45,6 +45,7 @@ use crate::{
 
 pub struct ImportDescriptor {
     network: Network,
+    liana_directory: LianaDirectory,
     wrong_network: bool,
     error: Option<String>,
     modal: ImportDescriptorModal,
@@ -55,9 +56,10 @@ pub struct ImportDescriptor {
 }
 
 impl ImportDescriptor {
-    pub fn new(network: Network) -> Self {
+    pub fn new(network: Network, liana_directory: LianaDirectory) -> Self {
         Self {
             network,
+            liana_directory,
             imported_descriptor: form::Value::default(),
             wrong_network: false,
             error: None,
@@ -162,7 +164,11 @@ impl Step for ImportDescriptor {
             Message::ImportExport(ImportExportMessage::Progress(Progress::EncryptedFile(
                 bytes,
             ))) => {
-                self.modal = ImportDescriptorModal::Decrypt(DecryptModal::new(bytes, self.network));
+                self.modal = ImportDescriptorModal::Decrypt(DecryptModal::new(
+                    bytes,
+                    self.network,
+                    self.liana_directory.clone(),
+                ));
                 None
             }
             Message::ImportExport(m) => Some(self.modal.update(Message::ImportExport(m))),
@@ -833,8 +839,9 @@ mod tests {
         let key = dpk_to_root_pk(&descriptor.spendable_keys()[0]).unwrap();
         let decrypted = decrypt_descriptor_with_pk(&bytes, key).unwrap();
 
-        let mut step = ImportDescriptor::new(network);
-        step.modal = ImportDescriptorModal::Decrypt(DecryptModal::new(bytes, network));
+        let mut step = ImportDescriptor::new(network, directory.clone());
+        step.modal =
+            ImportDescriptorModal::Decrypt(DecryptModal::new(bytes, network, directory.clone()));
         let mut hws = HardwareWallets::new(directory.clone(), network);
         let _ = step.update(&mut hws, Message::Decrypt(decrypted));
         let mut ctx = Context::new(network, directory, RemoteBackend::None);

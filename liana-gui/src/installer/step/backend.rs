@@ -13,7 +13,7 @@ use crate::{
     app::state::export::ExportModal,
     backup::bip139::Bip139Network,
     daemon::DaemonError,
-    dir::NetworkDirectory,
+    dir::{LianaDirectory, NetworkDirectory},
     export::{ImportExportMessage, ImportExportType, Progress},
     hw::HardwareWallets,
     installer::{
@@ -579,13 +579,14 @@ pub struct ImportRemoteWallet {
     backend: context::RemoteBackend,
     wallets: Vec<api::Wallet>,
     modal: ImportDescriptorModal,
+    liana_directory: LianaDirectory,
     // wallet alias is stored here to be applied to context
     // and be modified in a following step
     wallet_alias: Option<String>,
 }
 
 impl ImportRemoteWallet {
-    pub fn new(network: Network) -> Self {
+    pub fn new(network: Network, liana_directory: LianaDirectory) -> Self {
         Self {
             network,
             invitation_token: form::Value::default(),
@@ -598,6 +599,7 @@ impl ImportRemoteWallet {
             backend: context::RemoteBackend::Undefined,
             wallets: Vec::new(),
             modal: ImportDescriptorModal::None,
+            liana_directory,
             wallet_alias: None,
         }
     }
@@ -667,7 +669,11 @@ impl Step for ImportRemoteWallet {
             Message::ImportExport(ImportExportMessage::Progress(Progress::EncryptedFile(
                 bytes,
             ))) => {
-                self.modal = ImportDescriptorModal::Decrypt(DecryptModal::new(bytes, self.network));
+                self.modal = ImportDescriptorModal::Decrypt(DecryptModal::new(
+                    bytes,
+                    self.network,
+                    self.liana_directory.clone(),
+                ));
             }
             Message::ImportExport(ImportExportMessage::Progress(Progress::Descriptor(desc))) => {
                 self.imported_descriptor.value = desc.to_string();
