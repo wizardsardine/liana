@@ -633,7 +633,8 @@ impl Step for DefineSpend {
                         self.tx_label.value = label;
                     }
                     view::CreateSpendMessage::Clear => {
-                        *self = Self::new(
+                        let is_self_send = self.recipients.is_empty();
+                        let mut cleared = Self::new(
                             self.network,
                             self.wallet.clone(),
                             self.coins
@@ -645,6 +646,12 @@ impl Step for DefineSpend {
                             self.recovery_timelock,
                             self.is_first_step,
                         );
+                        if is_self_send {
+                            cleared = cleared.self_send();
+                        }
+                        cleared.coins_labels = std::mem::take(&mut self.coins_labels);
+                        cleared.sort_coins(self.tip_height);
+                        *self = cleared;
                         return Task::none();
                     }
                     view::CreateSpendMessage::AddRecipient => {
@@ -1403,4 +1410,67 @@ fn recovery_paths(wallet: &Wallet, coins: &[Coin], tip_height: i32) -> Vec<Recov
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{daemon::client::Lianad, utils::mock::Daemon as DaemonMock};
+    use liana::{label::Label, miniscript::bitcoin};
+    use std::str::FromStr;
+
+    const DESC: &str = "wsh(or_d(multi(2,[f714c228/48'/1'/0'/2']tpubDEwJnTwfKoMvu8AXXBPydBVWDpzNP5tatjjZ56q4TQioGL7iL9xzTbMoCCQ3tfGihtff7vtR4xsjcRuhZ7HWARVAkGZ1HZcpBhVdou76k7j/<0;1>/*,[2522f23c/48'/1'/0'/2']tpubDEoTU4bDW1EXN1rnLXnRfue1a7DeqjJcs39PkEeLcVXhVKzCnFo9yQX2EeeXJ6kh4hgbz5o9v7YAc1EE97AEJpJbKNmDxE3ZQo4msGPSp2J/<0;1>/*),and_v(v:thresh(1,pkh([f714c228/48'/1'/0'/2']tpubDEwJnTwfKoMvu8AXXBPydBVWDpzNP5tatjjZ56q4TQioGL7iL9xzTbMoCCQ3tfGihtff7vtR4xsjcRuhZ7HWARVAkGZ1HZcpBhVdou76k7j/<2;3>/*),a:pkh([2522f23c/48'/1'/0'/2']tpubDEoTU4bDW1EXN1rnLXnRfue1a7DeqjJcs39PkEeLcVXhVKzCnFo9yQX2EeeXJ6kh4hgbz5o9v7YAc1EE97AEJpJbKNmDxE3ZQo4msGPSp2J/<2;3>/*)),older(65535))))#9s8ekrce";
+
+    fn dummy_coin(vout: u32, block_height: i32) -> Coin {
+        Coin {
+            outpoint: OutPoint::new(
+                bitcoin::Txid::from_str(
+                    "f7bd1b2a995b689d326e51eb742eb1088c4a8f110d9cb56128fd553acc9f88e5",
+                )
+                .unwrap(),
+                vout,
+            ),
+            amount: Amount::from_sat(100_000),
+            address: bitcoin::Address::from_str("bc1qvrl2849aggm6qry9ea7xqp2kk39j8vaa8r3cwg")
+                .unwrap()
+                .assume_checked(),
+            derivation_index: bitcoin::bip32::ChildNumber::Normal { index: vout },
+            block_height: Some(block_height),
+            is_immature: false,
+            is_change: false,
+            is_from_self: false,
+            default_label: Label::None,
+            spend_info: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn test_clear_keeps_coins_labels() {
+        let tip_height = 800_000;
+        let coins = [dummy_coin(0, 700_000), dummy_coin(1, 750_000)];
+        let wallet = Arc::new(Wallet::new(
+            liana::descriptors::LianaDescriptor::from_str(DESC).unwrap(),
+        ));
+        let mut step = DefineSpend::new(Network::Bitcoin, wallet, &coins, tip_height, None, true);
+        let labels: HashMap<String, String> = coins
+            .iter()
+            .map(|c| (c.outpoint.to_string(), format!("label {}", c.outpoint.vout)))
+            .collect();
+        step.coins_labels = labels.clone();
+        step.coins[0].1 = true;
+        step.is_user_coin_selection = true;
+        step.feerate.value = "2".to_string();
+
+        let client = Arc::new(Lianad::new(DaemonMock::new(Vec::new()).run()));
+        let _ = step.update(
+            client,
+            &Cache::default(),
+            Message::View(view::Message::CreateSpend(view::CreateSpendMessage::Clear)),
+        );
+
+        assert_eq!(step.coins_labels, labels);
+        assert!(step.coins.iter().all(|(_, selected)| !selected));
+        assert!(!step.is_user_coin_selection);
+        assert!(step.feerate.value.is_empty());
+    }
 }
