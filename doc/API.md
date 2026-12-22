@@ -3,6 +3,10 @@
 `lianad` exposes a [JSON-RPC 2.0](https://www.jsonrpc.org/specification)
 interface over a Unix Domain socket.
 
+See [Find the socket](https://docs.lianawallet.com/developers/json-rpc-api/#find-the-socket) for
+its path, and [Use liana-cli](https://docs.lianawallet.com/developers/liana-cli/) to send commands
+from a shell.
+
 Commands must be sent as valid JSONRPC 2.0 requests, ending with a `\n`.
 
 | Command                                                     | Description                                                   |

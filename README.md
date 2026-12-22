@@ -27,10 +27,14 @@ Here is an example of a Liana wallet configuration:
   (after 1 year and 3 months)
 
 The lockup period is enforced onchain by the Bitcoin network. This is achieved by leveraging
-timelock capabilities of Bitcoin smart contracts (Script).
+[timelock capabilities](https://docs.lianawallet.com/learn/timelocks/) of Bitcoin smart contracts
+(Script).
 
 Liana can be used for **trustless inheritance**, **loss protection** or **safer backups**. Visit
 [our website](https://wizardsardine.com/liana) for more information.
+
+The [Liana documentation](https://docs.lianawallet.com/) explains how to use Liana and how its
+[spending paths](https://docs.lianawallet.com/learn/spending-paths/) work.
 
 
 ## Usage
