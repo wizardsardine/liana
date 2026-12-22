@@ -29,6 +29,14 @@ pub fn amount_with_font<'a, T: 'a>(a: &Amount, font: TextSpec) -> Row<'a, T> {
     render_amount(a.to_formatted_string(), font, false)
 }
 
+pub fn hidden_amount_with_font<'a, T: 'a>(font: TextSpec) -> Row<'a, T> {
+    render_hidden_amount(font, false)
+}
+
+pub fn hidden_amount_with_font_blink<'a, T: 'a>(font: TextSpec) -> Row<'a, T> {
+    render_hidden_amount(font, true)
+}
+
 /// Amount with the given size and colors.
 ///
 /// `color_before` is the color to use before the first non-zero
@@ -124,6 +132,15 @@ fn render_amount<'a, T: 'a>(amount: String, font: TextSpec, blink: bool) -> Row<
     let zeroes = apply(zeroes, font).style(move |theme| amount::zeroes(theme, blink));
     let btc = apply("BTC", font).style(move |theme| amount::zeroes(theme, blink));
     row![zeroes, sats, Space::with_width(spacing), btc].align_y(iced::Alignment::Center)
+}
+
+fn render_hidden_amount<'a, T: 'a>(font: TextSpec, blink: bool) -> Row<'a, T> {
+    let size = font.size.unwrap_or(P1_SIZE);
+    let spacing = btc_spacing(size);
+
+    let dots = apply("* * * * *", font).style(move |theme| amount::zeroes(theme, blink));
+    let btc = apply("BTC", font).style(move |theme| amount::zeroes(theme, blink));
+    row![dots, Space::with_width(spacing), btc].align_y(iced::Alignment::Center)
 }
 
 fn btc_spacing(size: u32) -> u32 {
