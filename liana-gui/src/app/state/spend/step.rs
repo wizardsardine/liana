@@ -465,6 +465,7 @@ impl DefineSpend {
             }
         }) {
             Ok(CreateSpendResult::Success { psbt, .. }) => {
+                self.warning = None;
                 self.fee_amount = Some(psbt.fee().expect("Valid fees"));
                 // Update selected coins for auto-selection (non-recovery case).
                 if !self.is_user_coin_selection && self.recovery_timelock.is_none() {
@@ -626,6 +627,12 @@ impl Step for DefineSpend {
     ) -> Task<Message> {
         match message {
             Message::View(view::Message::CreateSpend(msg)) => {
+                let is_label_edit = matches!(
+                    msg,
+                    view::CreateSpendMessage::TxLabelEdited(_)
+                        | view::CreateSpendMessage::RecipientEdited(_, "label", _)
+                );
+                let draft_inputs = (self.form_values_are_valid(true), self.feerate.value.clone());
                 match msg {
                     view::CreateSpendMessage::TxLabelEdited(label) => {
                         self.tx_label.valid =
@@ -832,7 +839,14 @@ impl Step for DefineSpend {
                 // - all form values have been added and validated
                 // - not a self-send
                 // - user has not yet selected coins manually
-                self.redraft(daemon);
+                // A label is not part of the draft: editing one only requires a new draft if
+                // it changes whether the form can be drafted.
+                if !is_label_edit
+                    || draft_inputs
+                        != (self.form_values_are_valid(true), self.feerate.value.clone())
+                {
+                    self.redraft(daemon);
+                }
                 self.check_valid();
             }
             Message::Psbt(res) => match res {
@@ -1472,5 +1486,41 @@ mod tests {
         assert!(step.coins.iter().all(|(_, selected)| !selected));
         assert!(!step.is_user_coin_selection);
         assert!(step.feerate.value.is_empty());
+    }
+
+    #[tokio::test]
+    async fn test_label_edit_does_not_redraft() {
+        let coins = [dummy_coin(0, 700_000)];
+        let wallet = Arc::new(Wallet::new(
+            liana::descriptors::LianaDescriptor::from_str(DESC).unwrap(),
+        ));
+        let mut step = DefineSpend::new(Network::Bitcoin, wallet, &coins, 800_000, None, true);
+        step.fee_mode = FeeMode::Manual;
+        step.feerate.value = "2".to_string();
+        for (field, value) in [
+            ("address", "bc1qvrl2849aggm6qry9ea7xqp2kk39j8vaa8r3cwg"),
+            ("amount", "0.0001"),
+            ("label", "rent"),
+        ] {
+            step.recipients[0].update(
+                Network::Bitcoin,
+                view::CreateSpendMessage::RecipientEdited(0, field, value.to_string()),
+            );
+        }
+        assert!(step.form_values_are_valid(true));
+        step.fee_amount = Some(Amount::from_sat(300));
+
+        // The mock daemon expects no request: a redraft would panic.
+        let client = Arc::new(Lianad::new(DaemonMock::new(Vec::new()).run()));
+        let _ = step.update(
+            client,
+            &Cache::default(),
+            Message::View(view::Message::CreateSpend(
+                view::CreateSpendMessage::RecipientEdited(0, "label", "rent 2026".to_string()),
+            )),
+        );
+
+        assert_eq!(step.recipients[0].label.value, "rent 2026");
+        assert_eq!(step.fee_amount, Some(Amount::from_sat(300)));
     }
 }
