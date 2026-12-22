@@ -21,10 +21,18 @@ pub enum Msg {
     /// Navigate to a section.
     SelectSection(Section),
 
+    /// Open the signing devices section.
+    DevicesSection,
+
     /// Register wallet on selected device.
     RegisterWallet,
 
     ExportEncryptedDescriptor,
+
+    ExportWallet,
+
+    /// Encrypt the wallet backup with BIP-138.
+    EncryptWalletBackup(bool),
 
     /// Toggle fiat price display.
     FiatEnable(bool),

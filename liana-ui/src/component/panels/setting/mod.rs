@@ -48,6 +48,7 @@ pub enum SectionKind {
     Node,
     Backend,
     Wallet,
+    Devices,
     ImportExport,
     About,
 }
@@ -59,6 +60,7 @@ impl SectionKind {
             SectionKind::Node => t!("settings-section-node"),
             SectionKind::Backend => t!("settings-section-backend"),
             SectionKind::Wallet => t!("common-wallet"),
+            SectionKind::Devices => t!("settings-section-devices"),
             SectionKind::ImportExport => t!("settings-section-import-export"),
             SectionKind::About => t!("settings-section-about"),
         }
@@ -69,6 +71,7 @@ impl SectionKind {
             SectionKind::General => Tile::Setting,
             SectionKind::Node | SectionKind::Backend => Tile::Bitcoin,
             SectionKind::Wallet | SectionKind::ImportExport => Tile::Wallet,
+            SectionKind::Devices => Tile::Device,
             SectionKind::About => Tile::About,
         }
     }

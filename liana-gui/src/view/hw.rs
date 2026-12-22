@@ -53,7 +53,7 @@ where
         ..
     } = hw
     else {
-        return unusable_device_entry(hw);
+        return unusable_device_entry(hw, EntryWidth::Standard);
     };
 
     let unrelated = match &mode {
@@ -109,7 +109,10 @@ where
 
 /// Render an entry for a device that cannot be used as-is (unsupported, locked).
 /// Callers must have ruled out `Supported` already.
-pub fn unusable_device_entry<M: 'static + Clone>(hw: &HardwareWallet) -> Element<'static, M> {
+pub fn unusable_device_entry<M: 'static + Clone>(
+    hw: &HardwareWallet,
+    width: EntryWidth,
+) -> Element<'static, M> {
     let (fingerprint, kind, status) = match hw {
         HardwareWallet::Supported { .. } => {
             unreachable!("unusable_device_entry called with a Supported device")
@@ -138,7 +141,7 @@ pub fn unusable_device_entry<M: 'static + Clone>(hw: &HardwareWallet) -> Element
             DeviceStatus::Locked(pairing_code.clone()),
         ),
     };
-    device_list_row(fingerprint, Some(kind), None::<&str>, status, None)
+    device_list_row(fingerprint, Some(kind), None::<&str>, status, width, None)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -172,6 +175,7 @@ fn signing_entry<'a, M: Clone + 'static>(
         Some(kind),
         alias,
         status,
+        EntryWidth::Standard,
         on_press,
     )
 }
@@ -214,6 +218,7 @@ fn registration_entry<'a, M: Clone + 'static>(
         Some(kind),
         alias,
         status,
+        EntryWidth::Standard,
         on_press,
     )
 }
@@ -223,6 +228,7 @@ fn device_list_row<'a, M, F, K, A>(
     kind: Option<K>,
     alias: Option<A>,
     status: DeviceStatus,
+    width: EntryWidth,
     on_press: Option<M>,
 ) -> Element<'a, M>
 where
@@ -243,5 +249,5 @@ where
         (None, None) => None,
     };
 
-    list::entry_device_list(title, subtitle, status, EntryWidth::Standard, on_press)
+    list::entry_device_list(title, subtitle, status, width, on_press)
 }

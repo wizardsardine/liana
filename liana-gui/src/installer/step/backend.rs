@@ -11,8 +11,9 @@ use liana_ui::{component::form, widget::Element};
 
 use crate::{
     app::state::export::ExportModal,
+    backup::bip139::Bip139Network,
     daemon::DaemonError,
-    dir::NetworkDirectory,
+    dir::{LianaDirectory, NetworkDirectory},
     export::{ImportExportMessage, ImportExportType, Progress},
     hw::HardwareWallets,
     installer::{
@@ -578,13 +579,14 @@ pub struct ImportRemoteWallet {
     backend: context::RemoteBackend,
     wallets: Vec<api::Wallet>,
     modal: ImportDescriptorModal,
+    liana_directory: LianaDirectory,
     // wallet alias is stored here to be applied to context
     // and be modified in a following step
     wallet_alias: Option<String>,
 }
 
 impl ImportRemoteWallet {
-    pub fn new(network: Network) -> Self {
+    pub fn new(network: Network, liana_directory: LianaDirectory) -> Self {
         Self {
             network,
             invitation_token: form::Value::default(),
@@ -597,6 +599,7 @@ impl ImportRemoteWallet {
             backend: context::RemoteBackend::Undefined,
             wallets: Vec::new(),
             modal: ImportDescriptorModal::None,
+            liana_directory,
             wallet_alias: None,
         }
     }
@@ -666,7 +669,11 @@ impl Step for ImportRemoteWallet {
             Message::ImportExport(ImportExportMessage::Progress(Progress::EncryptedFile(
                 bytes,
             ))) => {
-                self.modal = ImportDescriptorModal::Decrypt(DecryptModal::new(bytes, self.network));
+                self.modal = ImportDescriptorModal::Decrypt(DecryptModal::new(
+                    bytes,
+                    self.network,
+                    self.liana_directory.clone(),
+                ));
             }
             Message::ImportExport(ImportExportMessage::Progress(Progress::Descriptor(desc))) => {
                 self.imported_descriptor.value = desc.to_string();
@@ -689,17 +696,21 @@ impl Step for ImportRemoteWallet {
             Message::Decrypt(Decrypt::Backup(mut backup))
                 if matches!(self.modal, ImportDescriptorModal::Decrypt(_)) =>
             {
-                let descriptor = backup.accounts.first().map(|acc| acc.descriptor.clone());
+                let descriptor = backup
+                    .accounts
+                    .first()
+                    .and_then(|acc| acc.liana_descriptor())
+                    .map(|descriptor| descriptor.to_string());
                 if let Some(desc) = descriptor {
                     let network_matches = if self.network == Network::Bitcoin {
-                        backup.network == Network::Bitcoin
+                        backup.network == Bip139Network::Bitcoin
                     } else {
-                        backup.network != Network::Bitcoin
+                        backup.network != Bip139Network::Bitcoin
                     };
                     if network_matches {
                         // NOTE: we need to overwrite w/ correct network for testnets
                         // as non Mainnet keys / descriptor are parsed as Signet
-                        backup.network = self.network;
+                        backup.network = self.network.into();
 
                         // NOTE: a check that the descriptor is a valid LianaDescriptor have
                         // already been processed at backup import.
@@ -714,6 +725,20 @@ impl Step for ImportRemoteWallet {
                 } else {
                     self.modal = ImportDescriptorModal::None;
                     self.error = Some(crate::t!("installer-backup-descriptor-missing"));
+                }
+            }
+            Message::Decrypt(Decrypt::Descriptor(descriptor))
+                if matches!(self.modal, ImportDescriptorModal::Decrypt(_)) =>
+            {
+                self.modal = ImportDescriptorModal::None;
+                if descriptor.all_xpubs_net_is(Network::Bitcoin)
+                    == (self.network == Network::Bitcoin)
+                {
+                    self.imported_descriptor.value = descriptor.to_string();
+                    self.descriptor = Some(descriptor);
+                    return Task::perform(async {}, |_| Message::Next);
+                } else {
+                    self.error = Some(crate::t!("installer-backup-network-mismatch"));
                 }
             }
             Message::Decrypt(m) => {

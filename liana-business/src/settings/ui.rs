@@ -11,11 +11,13 @@ use liana_gui::{
         settings::{fiat::PriceSetting, global::GlobalSettings, SettingsError, SettingsUI},
         state::{
             export::ExportModal,
-            settings::{export_progress, wallet::RegisterWalletModal},
+            settings::{
+                devices::DevicesSettingsState, export_progress, wallet::RegisterWalletModal,
+            },
             State,
         },
         view,
-        wallet::Wallet,
+        wallet::{Wallet, WalletChange},
         Config,
     },
     daemon::{Daemon, DaemonBackend},
@@ -25,8 +27,10 @@ use liana_gui::{
 use liana_i18n as i18n;
 use liana_ui::widget::{modal, Element};
 
-use super::message::{Msg, Section};
-use super::views;
+use super::{
+    message::{Msg, Section},
+    views, BusinessSettings,
+};
 
 /// Business-specific settings UI.
 pub struct BusinessSettingsUI {
@@ -36,8 +40,10 @@ pub struct BusinessSettingsUI {
     fiat_setting: PriceSetting,
     #[allow(dead_code)]
     processing: bool,
-    register_modal: Option<RegisterWalletModal>,
+    register_modal: Option<RegisterWalletModal<BusinessSettings>>,
+    devices: Option<DevicesSettingsState<BusinessSettings>>,
     export_modal: Option<ExportModal>,
+    pub(crate) encrypt_wallet_backup: bool,
 }
 
 fn wallet_fiat_setting_or_default(wallet: &Wallet) -> PriceSetting {
@@ -65,7 +71,9 @@ impl SettingsUI<Msg> for BusinessSettingsUI {
             fiat_setting,
             processing: false,
             register_modal: None,
+            devices: None,
             export_modal: None,
+            encrypt_wallet_backup: true,
         };
         (ui, Task::none())
     }
@@ -82,8 +90,11 @@ impl SettingsUI<Msg> for BusinessSettingsUI {
                 Task::none()
             }
             Msg::SelectSection(section) => self.on_select_section(section),
-            Msg::RegisterWallet
+            Msg::DevicesSection
+            | Msg::RegisterWallet
             | Msg::ExportEncryptedDescriptor
+            | Msg::ExportWallet
+            | Msg::EncryptWalletBackup(_)
             | Msg::FiatEnable(_)
             | Msg::FiatCurrencyEdited(_)
             | Msg::LanguageEdited(_) => Task::none(), // Handled in State::update()
@@ -110,7 +121,9 @@ impl SettingsUI<Msg> for BusinessSettingsUI {
     fn stop(&mut self) {
         self.current_section = None;
         self.register_modal = None;
+        self.devices = None;
         self.export_modal = None;
+        self.encrypt_wallet_backup = true;
     }
 
     fn reload(&mut self, _daemon: Arc<dyn Daemon + Sync + Send>, wallet: Arc<Wallet>) -> Task<Msg> {
@@ -129,7 +142,6 @@ impl BusinessSettingsUI {
     }
 
     fn save_fiat_setting(&self, daemon: Arc<dyn Daemon + Sync + Send>) -> Task<Message> {
-        let wallet = self.wallet.clone();
         let setting = self.fiat_setting.clone();
 
         // Convert PriceSetting to backend FiatCurrency
@@ -154,13 +166,10 @@ impl BusinessSettingsUI {
                     .update_wallet_settings(fiat_currency)
                     .await
                     .map_err(|e| SettingsError::Unexpected(e.to_string()))?;
-                // Return updated wallet with new fiat setting
-                let mut w = wallet.as_ref().clone();
-                w = w.with_fiat_price_setting(Some(setting));
-                Ok::<_, SettingsError>(Arc::new(w))
+                Ok::<_, SettingsError>(WalletChange::FiatPriceSetting(setting))
             },
-            |res: Result<Arc<Wallet>, SettingsError>| {
-                Message::WalletUpdated(res.map_err(Into::into))
+            |res: Result<WalletChange, SettingsError>| {
+                Message::WalletChanged(res.map_err(Into::into))
             },
         )
     }
@@ -169,6 +178,9 @@ impl BusinessSettingsUI {
 /// State trait implementation for integration with liana-gui's App panel system.
 impl State for BusinessSettingsUI {
     fn view<'a>(&'a self, cache: &'a Cache) -> Element<'a, view::Message> {
+        if let Some(devices) = &self.devices {
+            return devices.view(cache);
+        }
         let content = SettingsUI::view(self, cache).map(|msg| match msg {
             Msg::Home => view::Message::Menu(Menu::Settings),
             Msg::SelectSection(Section::Wallet) => {
@@ -180,9 +192,14 @@ impl State for BusinessSettingsUI {
             Msg::SelectSection(Section::About) => {
                 view::Message::Settings(view::SettingsMessage::AboutSection)
             }
+            Msg::DevicesSection => view::Message::Settings(view::SettingsMessage::DevicesSection),
             Msg::RegisterWallet => view::Message::Settings(view::SettingsMessage::RegisterWallet),
             Msg::ExportEncryptedDescriptor => {
                 view::Message::Settings(view::SettingsMessage::ExportEncryptedDescriptor)
+            }
+            Msg::ExportWallet => view::Message::Settings(view::SettingsMessage::ExportWallet),
+            Msg::EncryptWalletBackup(encrypt) => {
+                view::Message::Settings(view::SettingsMessage::EncryptWalletBackup(encrypt))
             }
             Msg::FiatEnable(b) => {
                 view::Message::Settings(view::SettingsMessage::Fiat(view::FiatMessage::Enable(b)))
@@ -198,7 +215,7 @@ impl State for BusinessSettingsUI {
 
         if let Some(m) = &self.register_modal {
             modal::Modal::new(dashboard, m.view())
-                .on_blur(Some(view::Message::Close))
+                .on_blur(Some(m.on_blur()))
                 .into()
         } else if let Some(m) = &self.export_modal {
             m.view(dashboard)
@@ -214,17 +231,49 @@ impl State for BusinessSettingsUI {
         message: Message,
     ) -> Task<Message> {
         match message {
+            Message::View(view::Message::Settings(view::SettingsMessage::DevicesSection)) => {
+                self.devices = Some(
+                    DevicesSettingsState::new(
+                        self.data_dir.clone(),
+                        self.wallet.clone(),
+                        cache.network,
+                    )
+                    .with_backend_signers(),
+                );
+                Task::none()
+            }
+            Message::View(view::Message::Settings(
+                view::SettingsMessage::ShowDevice(_)
+                | view::SettingsMessage::RegisterDevice(_)
+                | view::SettingsMessage::AddDevice
+                | view::SettingsMessage::RemoveDevice(_)
+                | view::SettingsMessage::CancelRemoveDevice
+                | view::SettingsMessage::ConfirmRemoveDevice,
+            )) => {
+                if let Some(devices) = &mut self.devices {
+                    devices.update(daemon, cache, message)
+                } else {
+                    Task::none()
+                }
+            }
             Message::View(view::Message::Settings(view::SettingsMessage::RegisterWallet)) => {
-                self.register_modal = Some(RegisterWalletModal::new(
-                    self.data_dir.clone(),
-                    self.wallet.clone(),
-                    cache.network,
-                ));
+                self.register_modal = Some(
+                    RegisterWalletModal::new(
+                        self.data_dir.clone(),
+                        self.wallet.clone(),
+                        cache.network,
+                    )
+                    .with_backend_signers(),
+                );
                 Task::none()
             }
             Message::View(view::Message::Close) => {
                 self.register_modal = None;
-                Task::none()
+                if let Some(devices) = &mut self.devices {
+                    devices.update(daemon, cache, message)
+                } else {
+                    Task::none()
+                }
             }
             Message::View(view::Message::Settings(
                 view::SettingsMessage::ExportEncryptedDescriptor,
@@ -243,6 +292,29 @@ impl State for BusinessSettingsUI {
                 let launch = modal.launch(true);
                 self.export_modal = Some(modal);
                 launch
+            }
+            Message::View(view::Message::Settings(view::SettingsMessage::ExportWallet)) => {
+                if self.register_modal.is_some() || self.export_modal.is_some() {
+                    return Task::none();
+                }
+                let modal = ExportModal::new(
+                    Some(daemon),
+                    ImportExportType::ExportProcessBackup {
+                        datadir: cache.datadir_path.clone(),
+                        network: cache.network,
+                        wallet: self.wallet.clone(),
+                        encrypt: self.encrypt_wallet_backup,
+                    },
+                );
+                let launch = modal.launch(true);
+                self.export_modal = Some(modal);
+                launch
+            }
+            Message::View(view::Message::Settings(view::SettingsMessage::EncryptWalletBackup(
+                encrypt,
+            ))) => {
+                self.encrypt_wallet_backup = encrypt;
+                Task::none()
             }
             Message::View(view::Message::ImportExport(ImportExportMessage::Close)) => {
                 self.export_modal = None;
@@ -263,15 +335,35 @@ impl State for BusinessSettingsUI {
                 }
                 if let Some(modal) = &mut self.register_modal {
                     modal.update(daemon, cache, message)
+                } else if let Some(devices) = &mut self.devices {
+                    devices.update(daemon, cache, message)
+                } else {
+                    Task::none()
+                }
+            }
+            Message::DevicesRecorded(ref wallet) => {
+                self.wallet = wallet.clone();
+                if let Some(modal) = &mut self.register_modal {
+                    modal.update(daemon, cache, message)
+                } else if let Some(devices) = &mut self.devices {
+                    devices.update(daemon, cache, message)
                 } else {
                     Task::none()
                 }
             }
             Message::HardwareWallets(_)
             | Message::View(view::Message::SelectHardwareWallet(_))
-            | Message::View(view::Message::Reload) => {
+            | Message::View(view::Message::Reload)
+            | Message::View(view::Message::Airgap(_))
+            | Message::View(view::Message::Settings(
+                view::SettingsMessage::RegisterAirgappedSigner(_)
+                | view::SettingsMessage::AddAirgappedSigner
+                | view::SettingsMessage::ShowRegisterOptions(_),
+            )) => {
                 if let Some(modal) = &mut self.register_modal {
                     modal.update(daemon, cache, message)
+                } else if let Some(devices) = &mut self.devices {
+                    devices.update(daemon, cache, message)
                 } else {
                     Task::none()
                 }
@@ -322,6 +414,8 @@ impl State for BusinessSettingsUI {
     fn subscription(&self) -> Subscription<Message> {
         if let Some(modal) = &self.register_modal {
             modal.subscription()
+        } else if let Some(devices) = &self.devices {
+            devices.subscription()
         } else if let Some(modal) = &self.export_modal {
             export_progress(modal)
         } else {
@@ -335,6 +429,7 @@ impl State for BusinessSettingsUI {
         wallet: Arc<Wallet>,
     ) -> Task<Message> {
         self.register_modal = None;
+        self.devices = None;
         self.export_modal = None;
         let _ = SettingsUI::reload(self, daemon, wallet);
         Task::none()
