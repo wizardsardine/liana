@@ -50,6 +50,7 @@ pub enum Message {
     Installed(settings::WalletId, Result<settings::WalletSettings, Error>),
     CreateTaprootDescriptor(bool),
     ShowDescriptorTypeOptions(bool),
+    ShowShareXpubsOptions(bool),
     SelectDescriptorTemplate(context::DescriptorTemplate),
     SelectBackend(SelectBackend),
     ImportRemoteWallet(ImportRemoteWallet),

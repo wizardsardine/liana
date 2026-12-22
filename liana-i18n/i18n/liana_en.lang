@@ -967,8 +967,6 @@ installer-cosigner-token-disallowed
 
 installer-create-datadir-path-failed => "Failed to create datadir path: {$error}"
 
-installer-create-random-key => "Or create a new random key:"
-
 installer-custom-template-description-1
 => "For this setup you will need to define your primary and recovery spending paths. For security reasons, we suggest you use a separate signing device, commonly known as a hardware wallet, for each key belonging to them.";;
 

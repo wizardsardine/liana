@@ -594,6 +594,24 @@ where
     )
 }
 
+/// Entry generating a new seed phrase, with the backup warning inline.
+pub fn generate_mnemonic_entry<'a, Message, M>(on_press: Option<M>) -> Element<'a, Message>
+where
+    M: 'static + Fn() -> Message,
+    Message: Clone + 'static,
+{
+    let warning =
+        small_caption(t!("installer-backup-mnemonic-warning")).style(theme::text::warning);
+    button_entry(
+        Tile::KeyHot,
+        t!("installer-generate-mnemonic"),
+        None::<String>,
+        None,
+        Some(warning.into()),
+        on_press,
+    )
+}
+
 /// Collapsible entry pasting an extended public key. `taproot_note` carries the
 /// message opening the list of taproot-compatible devices, and is set only when
 /// the descriptor being built is a taproot one.
