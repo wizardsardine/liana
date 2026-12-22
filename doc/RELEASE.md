@@ -26,7 +26,10 @@ independent of each other, so the same branch can carry, say, `v16.0` and `busin
   `lianad/src/lib.rs` and `liana-gui/src/lib.rs`, and the version asserted by
   `tests/test_rpc.py::test_getinfo`. (Example: [the PR for
   v15](https://github.com/wizardsardine/liana/pull/2224).)
-- Make sure the documentation is up to date (build doc, usage doc, `TRY.md`, etc..)
+- Make sure the documentation is up to date (build doc, usage doc, `TRY.md`, etc..). `LABELS.md`,
+  `RECOVER.md`, `SIGNING_DEVICES.md`, `TRY.md` and `USAGE.md` are copies of
+  [docs.lianawallet.com](https://docs.lianawallet.com): change the pages there, then update the
+  copies as [`contrib/doc/README.md`](../contrib/doc/README.md) says.
 - Create a `vA.Brc1` tag on this branch and push it to the Github repo.
 - Make a reproducible release build on this tag using the
   [`contrib/release/release.sh`](../contrib/release/release.sh) script: `./contrib/release/release.sh liana`.
