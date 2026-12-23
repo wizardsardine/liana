@@ -10,11 +10,12 @@ use crate::{
         error::Error,
         message::{FiatMessage, Message},
         settings::{
-            fiat::PriceSetting, global::GlobalSettings, update_settings_file, LianaSettings,
+            fiat::PriceSetting, global::GlobalSettings, update_remote_settings,
+            update_settings_file, LianaSettings, LianaWalletSettings,
         },
         state::State,
         view,
-        wallet::Wallet,
+        wallet::{Wallet, WalletChange},
     },
     daemon::Daemon,
     dir::LianaDirectory,
@@ -26,9 +27,7 @@ async fn update_price_setting(
     network: Network,
     wallet: Arc<Wallet>,
     new_price_setting: PriceSetting,
-) -> Result<Arc<Wallet>, Error> {
-    let mut wallet = wallet.as_ref().clone();
-    wallet = wallet.with_fiat_price_setting(Some(new_price_setting.clone()));
+) -> Result<WalletChange, Error> {
     let network_dir = data_dir.network_directory(network);
     let wallet_id = wallet.id();
     update_settings_file(&network_dir, |mut settings: LianaSettings| {
@@ -37,12 +36,67 @@ async fn update_price_setting(
             .iter_mut()
             .find(|w| w.wallet_id() == wallet_id)
         {
-            wallet_setting.fiat_price = Some(new_price_setting);
+            wallet_setting.fiat_price = Some(new_price_setting.clone());
         }
         settings
     })
     .await?;
-    Ok(Arc::new(wallet))
+    Ok(WalletChange::FiatPriceSetting(new_price_setting))
+}
+
+async fn save_hide_buy_sell(
+    daemon: Arc<dyn Daemon + Sync + Send>,
+    data_dir: LianaDirectory,
+    network: Network,
+    wallet: Arc<Wallet>,
+    hide_buy_sell: bool,
+) -> Result<WalletChange, Error> {
+    match &wallet.remote_backend_auth {
+        Some(auth) => {
+            update_remote_settings(daemon.as_ref(), |mut settings: LianaSettings| {
+                match settings
+                    .wallets
+                    .iter_mut()
+                    .find(|w| w.is_backend_wallet(&auth.wallet_id))
+                {
+                    Some(entry) => entry.hide_buy_sell = hide_buy_sell,
+                    None => settings.wallets.push(LianaWalletSettings {
+                        name: wallet.name.clone(),
+                        alias: wallet.alias.clone(),
+                        descriptor_checksum: wallet.descriptor_checksum.clone(),
+                        pinned_at: wallet.pinned_at,
+                        keys: Vec::new(),
+                        hardware_wallets: Vec::new(),
+                        remote_backend_auth: Some(auth.clone()),
+                        start_internal_bitcoind: None,
+                        fiat_price: None,
+                        encrypted_backup_privacy_mode: false,
+                        hide_buy_sell,
+                    }),
+                }
+                settings
+            })
+            .await?
+        }
+        None => {
+            let wallet_id = wallet.id();
+            update_settings_file(
+                &data_dir.network_directory(network),
+                |mut settings: LianaSettings| {
+                    if let Some(wallet_setting) = settings
+                        .wallets
+                        .iter_mut()
+                        .find(|w| w.wallet_id() == wallet_id)
+                    {
+                        wallet_setting.hide_buy_sell = hide_buy_sell;
+                    }
+                    settings
+                },
+            )
+            .await?
+        }
+    }
+    Ok(WalletChange::HideBuySell(hide_buy_sell))
 }
 
 // Returns the wallet's fiat `PriceSetting` or the default value if not set.
@@ -85,6 +139,7 @@ impl State for GeneralSettingsState {
             cache,
             &self.new_price_setting,
             &self.currencies,
+            !self.wallet.hide_buy_sell,
             self.error.as_ref(),
         )
     }
@@ -114,7 +169,7 @@ impl State for GeneralSettingsState {
 
     fn update(
         &mut self,
-        _daemon: Arc<dyn Daemon + Sync + Send>,
+        daemon: Arc<dyn Daemon + Sync + Send>,
         cache: &Cache,
         message: Message,
     ) -> Task<Message> {
@@ -130,6 +185,10 @@ impl State for GeneralSettingsState {
                         self.error = Some(e);
                     }
                 }
+                Task::none()
+            }
+            Message::DevicesRecorded(wallet) => {
+                self.wallet = wallet;
                 Task::none()
             }
             Message::Fiat(FiatMessage::SaveChanges) => {
@@ -149,7 +208,7 @@ impl State for GeneralSettingsState {
                         async move {
                             update_price_setting(datadir_path, network, wallet, price_setting).await
                         },
-                        Message::WalletUpdated,
+                        Message::WalletChanged,
                     );
                 }
                 Task::none()
@@ -221,6 +280,17 @@ impl State for GeneralSettingsState {
                     }
                 }
                 Task::none()
+            }
+            Message::View(view::Message::Settings(view::SettingsMessage::ShowBuySell(shown))) => {
+                let wallet = self.wallet.clone();
+                let network = cache.network;
+                let datadir_path = cache.datadir_path.clone();
+                Task::perform(
+                    async move {
+                        save_hide_buy_sell(daemon, datadir_path, network, wallet, !shown).await
+                    },
+                    Message::WalletChanged,
+                )
             }
             Message::View(view::Message::Settings(view::SettingsMessage::LanguageEdited(
                 locale,

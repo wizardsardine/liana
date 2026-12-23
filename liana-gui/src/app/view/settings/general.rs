@@ -36,6 +36,7 @@ pub fn general_section<'a>(
     cache: &'a cache::Cache,
     new_price_setting: &'a PriceSetting,
     currencies_list: &'a [Currency],
+    show_buy_sell: bool,
     warning: Option<&'a Error>,
 ) -> Element<'a, Message> {
     let header = header(
@@ -46,8 +47,9 @@ pub fn general_section<'a>(
 
     let language = language();
     let fiat_price = fiat_price(new_price_setting, currencies_list);
+    let buy_sell = buy_sell(show_buy_sell);
 
-    let content = column![header, language, fiat_price].spacing(VSpacing::L);
+    let content = column![header, language, fiat_price, buy_sell].spacing(VSpacing::L);
 
     dashboard(&Menu::Settings, cache, warning, content)
 }
@@ -123,4 +125,13 @@ pub fn fiat_price<'a>(
     let content = column![fiat, source, currency, attribution].spacing(VSpacing::L);
 
     card::simple(content).width(Length::Fill).into()
+}
+
+pub fn buy_sell<'a>(shown: bool) -> Element<'a, Message> {
+    let toggler = toggler_button(shown, TogglerSize::Normal, |shown| {
+        SettingsMessage::ShowBuySell(shown).into()
+    });
+    card::simple(setting_row(t!("settings-buy-sell"), None, toggler))
+        .width(Length::Fill)
+        .into()
 }
