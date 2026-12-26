@@ -41,6 +41,7 @@ pub fn home_view<'a>(
     rescan_warning: Option<WalletOrigin>,
     show_buy_sell: bool,
     variant: liana_ui::Variant,
+    hide_amounts: bool,
 ) -> Element<'a, Message> {
     let funded = balance.to_sat() + unconfirmed_balance.to_sat() != 0;
     let empty = sync_status.is_synced() && rescan_warning.is_none() && !funded && events.is_empty();
@@ -56,18 +57,28 @@ pub fn home_view<'a>(
         SyncStatus::WalletFullScan => SyncProgress::FullScan,
         _ => SyncProgress::Transactions,
     });
-    let unconfirmed = (unconfirmed_balance.to_sat() != 0 && sync_status.is_synced()).then(|| {
+    let unconfirmed = (!hide_amounts
+        && unconfirmed_balance.to_sat() != 0
+        && sync_status.is_synced())
+    .then(|| {
         home::unconfirmed_balance(
             unconfirmed_balance,
             fiat_unconfirmed.map(|fiat| fiat.to_display_string()),
         )
     });
-    let balance = column![
+
+    let balance_elem = if hide_amounts {
+        home::hidden_balance(fiat_converter.map(|c| c.currency()), sync.is_some())
+    } else {
         home::balance(
             balance,
             fiat_converter.map(|c| move |a| c.convert(a)),
             sync.is_some(),
-        ),
+        )
+    };
+
+    let balance = column![
+        home::balance_with_toggle(balance_elem, hide_amounts, Message::ToggleHideAmounts),
         sync.map(home::syncing),
         unconfirmed
     ];
@@ -108,6 +119,7 @@ pub fn home_view<'a>(
                 event.amount,
                 None,
                 Some(Message::SelectPayment(event.outpoint)),
+                hide_amounts,
             ))
         } else {
             col

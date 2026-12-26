@@ -8,7 +8,10 @@ use liana_i18n::t;
 use crate::{
     component::{
         self,
-        amount::{amount_column_width, amount_with_fiat_tooltip, AmountSize, FiatAmount},
+        amount::{
+            amount_column_width, amount_with_fiat_tooltip, hidden_amount_with_fiat, AmountSize,
+            FiatAmount,
+        },
         label::{display_label, LABEL_DISPLAY_MAX_CHARS},
         pill,
         text::{
@@ -88,6 +91,7 @@ pub fn list_entry<'a, M: 'a + Clone>(
     amount: bitcoin::Amount,
     fiat_price: Option<FiatPrice>,
     msg: Option<M>,
+    hidden: bool,
 ) -> Element<'a, M> {
     let label = display_label(label, new::H2_SPEC, Some(LABEL_DISPLAY_MAX_CHARS));
 
@@ -101,6 +105,9 @@ pub fn list_entry<'a, M: 'a + Clone>(
             Space::fill_width()
         ]
         .into()
+    } else if hidden {
+        let currency = fiat_price.map(|fp| fp.amount.currency());
+        hidden_amount_with_fiat(currency, AmountSize::M)
     } else {
         let to_fiat = fiat_price.map(|fp| move |_: bitcoin::Amount| fp.amount);
         let approximate = fiat_price.is_none_or(|fp| fp.source == FiatSource::Timestamp);

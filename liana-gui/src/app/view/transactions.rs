@@ -4,7 +4,7 @@ use iced::{
 };
 use liana_ui::{
     component::{
-        button::{btn_export, btn_see_more},
+        button::{btn_export, btn_hide_amounts_with_tooltip, btn_see_more},
         panels::home::payment,
         text::new,
     },
@@ -22,10 +22,12 @@ pub fn transactions_view(
     txs: &[HistoryTransaction],
     is_last_page: bool,
     processing: bool,
+    hide_amounts: bool,
 ) -> Element<'_, Message> {
     let export = btn_export(Some(ImportExportMessage::Open.into()));
     let header = row![
         new::d2(Menu::Transactions.title()),
+        btn_hide_amounts_with_tooltip(hide_amounts, Message::ToggleHideAmounts),
         Space::fill_width(),
         export
     ]
@@ -36,7 +38,7 @@ pub fn transactions_view(
         .iter()
         .enumerate()
         .fold(Column::new().spacing(VSpacing::M), |col, (i, tx)| {
-            col.push(tx_list_entry(i, tx))
+            col.push(tx_list_entry(i, tx, hide_amounts))
         });
 
     let see_more =
@@ -48,7 +50,7 @@ pub fn transactions_view(
         .into()
 }
 
-fn tx_list_entry(i: usize, tx: &HistoryTransaction) -> Element<'_, Message> {
+fn tx_list_entry(i: usize, tx: &HistoryTransaction, hide_amounts: bool) -> Element<'_, Message> {
     payment::list_entry(
         &tx.label(),
         tx.datetime(),
@@ -58,5 +60,6 @@ fn tx_list_entry(i: usize, tx: &HistoryTransaction) -> Element<'_, Message> {
         tx.wallet_tx.amount(),
         None,
         Some(Message::Select(i)),
+        hide_amounts,
     )
 }

@@ -224,6 +224,7 @@ impl State for Home {
                     self.rescan_warning,
                     !self.wallet.hide_buy_sell,
                     cache.variant,
+                    cache.hide_amounts,
                 ),
             )
         }
