@@ -1215,3 +1215,29 @@ pub fn btn_help_link<T: Clone + 'static>(
 ) -> Button<'static, T> {
     link(Some(icon::link_icon()), label).on_press_maybe(msg)
 }
+
+/// A simple icon button given `hidden`, can be [`icon::eye_slash_icon`] for
+/// hidden or [`icon::eye_icon`] for not hidden.
+pub fn btn_hide_amounts<'a, T: Clone + 'a>(hidden: bool, msg: T) -> Button<'a, T> {
+    let icon = if hidden {
+        icon::eye_slash_icon()
+    } else {
+        icon::eye_icon()
+    };
+    icon_btn(icon, Some(msg))
+}
+
+/// Given `hidden` and a `msg`, it shows some (translated) message below the
+/// eye icons (show amounts / hide amounts).
+pub fn btn_hide_amounts_with_tooltip<'a, T: Clone + 'a>(hidden: bool, msg: T) -> Container<'a, T> {
+    let help = if hidden {
+        t!("home-show-balance")
+    } else {
+        t!("home-hide-balance")
+    };
+    tooltip::tooltip_custom(
+        tooltip::help_text(help),
+        btn_hide_amounts(hidden, msg),
+        Position::Bottom,
+    )
+}

@@ -1149,6 +1149,8 @@ home-fund-wallet-description
 
 home-fund-wallet-title => "Fund your wallet" => "Añade fondos a tu billetera"
 
+home-hide-balance => "Hide balance" => "Ocultar saldo"
+
 home-no-funds-to-sell => "No funds to sell" => "No hay fondos para vender"
 
 home-payment-history => "Payment history" => "Historial de pagos"
@@ -1168,6 +1170,8 @@ home-rescan-warning-backup
 home-rescan-warning-descriptor
 => "As this wallet was imported from a descriptor, you may need to rescan the blockchain to see past transactions."
 => "Como esta billetera se importó desde un descriptor, es posible que tengas que reescanear la cadena de bloques para ver las transacciones pasadas.";;
+
+home-show-balance => "Show balance" => "Mostrar saldo"
 
 home-syncing => "Syncing" => "Sincronizando"
 

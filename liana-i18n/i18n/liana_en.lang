@@ -876,6 +876,8 @@ home-fund-wallet-description
 
 home-fund-wallet-title => "Fund your wallet"
 
+home-hide-balance => "Hide balance"
+
 home-no-funds-to-sell => "No funds to sell"
 
 home-payment-history => "Payment history"
@@ -890,6 +892,8 @@ home-rescan-warning-backup
 
 home-rescan-warning-descriptor
 => "As this wallet was imported from a descriptor, you may need to rescan the blockchain to see past transactions.";;
+
+home-show-balance => "Show balance"
 
 home-syncing => "Syncing"
 

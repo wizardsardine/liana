@@ -1141,6 +1141,8 @@ home-fund-wallet-description
 
 home-fund-wallet-title => "Fund your wallet" => "Zahle Guthaben in dein Wallet ein"
 
+home-hide-balance => "Hide balance" => "Guthaben ausblenden"
+
 home-no-funds-to-sell => "No funds to sell" => "Kein Guthaben zum Verkaufen"
 
 home-payment-history => "Payment history" => "Zahlungsverlauf"
@@ -1160,6 +1162,8 @@ home-rescan-warning-backup
 home-rescan-warning-descriptor
 => "As this wallet was imported from a descriptor, you may need to rescan the blockchain to see past transactions."
 => "Da dieses Wallet aus einem Deskriptor importiert wurde, musst du die Blockchain möglicherweise erneut scannen, um frühere Transaktionen zu sehen.";;
+
+home-show-balance => "Show balance" => "Guthaben anzeigen"
 
 home-syncing => "Syncing" => "Synchronisierung"
 
