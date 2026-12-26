@@ -9,6 +9,8 @@ use liana_i18n::t;
 
 use crate::{component::text::*, theme::amount, widget::*};
 
+const DOTS: &str = "\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}";
+
 pub trait DisplayAmount {
     fn to_formatted_string(&self) -> String;
 }
@@ -27,6 +29,14 @@ pub fn amount<'a, T: 'a>(a: &Amount) -> Row<'a, T> {
 /// Amount with default colors.
 pub fn amount_with_font<'a, T: 'a>(a: &Amount, font: TextSpec) -> Row<'a, T> {
     render_amount(a.to_formatted_string(), font, false)
+}
+
+pub fn hidden_amount_with_font<'a, T: 'a>(font: TextSpec) -> Row<'a, T> {
+    render_hidden_amount(font, false)
+}
+
+pub fn hidden_amount_with_font_blink<'a, T: 'a>(font: TextSpec) -> Row<'a, T> {
+    render_hidden_amount(font, true)
 }
 
 /// Amount with the given size and colors.
@@ -124,6 +134,15 @@ fn render_amount<'a, T: 'a>(amount: String, font: TextSpec, blink: bool) -> Row<
     let zeroes = apply(zeroes, font).style(move |theme| amount::zeroes(theme, blink));
     let btc = apply("BTC", font).style(move |theme| amount::zeroes(theme, blink));
     row![zeroes, sats, Space::with_width(spacing), btc].align_y(iced::Alignment::Center)
+}
+
+fn render_hidden_amount<'a, T: 'a>(font: TextSpec, blink: bool) -> Row<'a, T> {
+    let size = font.size.unwrap_or(P1_SIZE);
+    let spacing = btc_spacing(size);
+
+    let dots = apply(DOTS, font).style(move |theme| amount::sats(theme, blink));
+    let btc = apply("BTC", font).style(move |theme| amount::zeroes(theme, blink));
+    row![dots, Space::with_width(spacing), btc].align_y(iced::Alignment::Center)
 }
 
 fn btc_spacing(size: u32) -> u32 {
@@ -383,6 +402,23 @@ pub fn amount_with_fiat<'a, M: 'a, F: Fn(Amount) -> FiatAmount>(
     size: AmountSize,
 ) -> Element<'a, M> {
     amount_with_fiat_tooltip(a, to_fiat, size, true, None)
+}
+
+/// Similar to [`amount_with_fiat`], but the BTC amount (and related optional
+/// fiat value beside it) are masked by [`DOTS`].
+pub fn hidden_amount_with_fiat<'a, M: 'a>(
+    currency: Option<Currency>,
+    size: AmountSize,
+) -> Element<'a, M> {
+    let btc = render_hidden_amount(size.amount_spec(), false);
+    let fiat = currency.map(|c| {
+        apply(format!("{DOTS} {c}"), size.fiat_spec()).style(|t| amount::zeroes(t, false))
+    });
+    row![btc, fiat]
+        .spacing(10)
+        .align_y(Alignment::Center)
+        .wrap()
+        .into()
 }
 
 #[cfg(test)]
