@@ -8,7 +8,10 @@ use liana_i18n::t;
 use crate::{
     component::{
         address::address as address_view,
-        amount::{amount_column_width, amount_with_fiat_tooltip, AmountSize, FiatAmount},
+        amount::{
+            amount_column_width, amount_with_fiat_tooltip, hidden_amount_with_fiat, AmountSize,
+            FiatAmount,
+        },
         button, card, panels, pill,
         text::new,
     },
@@ -39,6 +42,7 @@ pub fn coin_entry<'a, M: Clone + 'static>(
     reset_timelock: M,
     expanded: bool,
     on_toggle: M,
+    hidden: bool,
 ) -> Element<'a, M> {
     let outpoint = outpoint.to_string();
     let address = address.to_string();
@@ -50,14 +54,20 @@ pub fn coin_entry<'a, M: Clone + 'static>(
     } else {
         pill::coin_sequence(seq)
     };
-    let amount = amount_with_fiat_tooltip(
-        &coin_amount,
-        None::<fn(Amount) -> FiatAmount>,
-        AmountSize::M,
-        false,
-        None,
-    );
-    let amount = Container::new(amount).align_right(amount_column_width(AmountSize::M));
+
+    let amount_elem = if hidden {
+        hidden_amount_with_fiat(None, AmountSize::M)
+    } else {
+        amount_with_fiat_tooltip(
+            &coin_amount,
+            None::<fn(Amount) -> FiatAmount>,
+            AmountSize::M,
+            false,
+            None,
+        )
+    };
+
+    let amount = Container::new(amount_elem).align_right(amount_column_width(AmountSize::M));
     let right = row![status, amount]
         .spacing(HSpacing::L)
         .align_y(Alignment::Center);
