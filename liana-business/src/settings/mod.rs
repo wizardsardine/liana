@@ -249,6 +249,7 @@ impl SettingsTrait for BusinessSettings {
                 fiat_price: None,
                 feerate_estimate: None,
                 pane_size: Cell::new(iced::window::Settings::default().size),
+                hide_amounts: false,
             };
 
             let (app, task) = app::App::new(

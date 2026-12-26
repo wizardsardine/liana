@@ -30,6 +30,7 @@ pub enum Message {
     NewAddress(NewAddressMessage),
     ToggleShowPreviousAddresses,
     ToggleHideConfirmedPsbts,
+    ToggleHideAmounts,
     Settings(SettingsMessage),
     CreateSpend(CreateSpendMessage),
     Spend(SpendTxMessage),
