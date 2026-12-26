@@ -19,7 +19,7 @@ use liana_ui::{
         panels::spend::{self, DustWarning},
         text::new,
     },
-    spacing::VSpacing,
+    spacing::{HSpacing, VSpacing},
     theme,
     widget::*,
 };
@@ -129,8 +129,14 @@ pub fn create_spend_tx<'a>(
             button::BtnWidth::Auto,
             Some(Message::CreateSpend(CreateSpendMessage::SelfTransfer)),
         ));
-    let title_row =
-        row![title_text, Space::fill_width(), self_transfer_btn].align_y(Alignment::Center);
+    let title_row = row![
+        title_text,
+        button::btn_hide_amounts_with_tooltip(cache.hide_amounts, Message::ToggleHideAmounts),
+        Space::fill_width(),
+        self_transfer_btn
+    ]
+    .align_y(Alignment::Center)
+    .spacing(HSpacing::M);
     let subtitle = is_self_send
         .then_some(new::b2(t!("spend-self-transfer-info")).style(theme::text::secondary));
     let title = column![title_row, subtitle].spacing(VSpacing::L);
@@ -203,6 +209,7 @@ pub fn create_spend_tx<'a>(
                 cache.blockheight() as u32,
                 *selected,
                 cache.pane_size.get().width,
+                cache.hide_amounts,
             )
         })
         .collect();
@@ -377,6 +384,7 @@ pub fn recipient_view<'a>(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn coin_list_view<'a>(
     i: usize,
     coin: &Coin,
@@ -385,6 +393,7 @@ fn coin_list_view<'a>(
     blockheight: u32,
     selected: bool,
     available_width: f32,
+    hide_amounts: bool,
 ) -> Element<'a, Message> {
     let status = if coin.spend_info.is_some() {
         spend::CoinStatus::Spent
@@ -405,5 +414,6 @@ fn coin_list_view<'a>(
         selected,
         Message::CreateSpend(CreateSpendMessage::SelectCoin(i)),
         available_width,
+        hide_amounts,
     )
 }

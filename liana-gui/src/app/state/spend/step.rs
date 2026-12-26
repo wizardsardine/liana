@@ -1336,6 +1336,7 @@ impl Step for SelectRecoveryPath {
                             path.number_of_coins,
                             &self.wallet.keys_aliases,
                             self.selected_path == Some(i),
+                            cache.hide_amounts,
                         ))
                     } else {
                         None

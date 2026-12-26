@@ -12,18 +12,19 @@ use liana_i18n::t;
 
 use crate::{
     component::{
-        amount::amount,
+        amount::{amount, hidden_amount_with_font},
         button::EntryWidth,
         checkbox::checkbox_button,
         list::{self, EntryAccent},
         pill, scrollable,
-        text::new,
+        text::{legacy::P1_REGULAR_SPEC, new},
     },
     spacing::{HSpacing, VSpacing},
     theme,
     widget::{Element, Row},
 };
 
+#[allow(clippy::too_many_arguments)]
 pub fn path_entry<'a, M: Clone + 'static>(
     threshold: usize,
     origins: &'a [(Fingerprint, HashSet<DerivationPath>)],
@@ -32,6 +33,7 @@ pub fn path_entry<'a, M: Clone + 'static>(
     key_aliases: &'a HashMap<Fingerprint, String>,
     selected: bool,
     on_select: M,
+    hidden: bool,
 ) -> Element<'a, M> {
     let toggle = on_select.clone();
     let select = checkbox_button(selected, move |_| toggle.clone());
@@ -54,7 +56,11 @@ pub fn path_entry<'a, M: Clone + 'static>(
     );
     let coins = row![
         new::b4(t!("recovery-coins-total", count = number_of_coins)).style(theme::text::secondary),
-        amount(&total_amount)
+        if hidden {
+            hidden_amount_with_font(P1_REGULAR_SPEC)
+        } else {
+            amount(&total_amount)
+        }
     ]
     .align_y(Alignment::Center)
     .spacing(HSpacing::S);
