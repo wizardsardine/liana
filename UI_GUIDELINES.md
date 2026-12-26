@@ -73,6 +73,7 @@ Use these; do not build equivalents.
 - **form**: `Form::new / new_disabled / new_trimmed / new_amount_btc`, `.label`, `.padding`; `Value`;
   `FormSize`.
 - **amount**: `amount(..)`, `amount_with_font(..)`, `amount_with_fiat(..)`.
+- **hidden amount**: `hidden_amount_with_font(..)`, `hidden_amount_with_fiat(currency, size)` and `hide_ammount_with_font_blink(..)`.
 - **tab**: `tab_header(items, active, on_select)`; `Dot`.
 - **timeline**: `spending_timeline(Template::..)`, the installer's wallet-template diagram.
 - **widget traits** (`widget/mod.rs`): `RowExt` / `ColumnExt::push_maybe` (dynamic building only), `SpaceExt`.
