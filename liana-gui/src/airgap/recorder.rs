@@ -15,7 +15,12 @@ use std::{
 
 use bwk_bbqr::Progress;
 use bwk_qr::image::Image;
-use zip::{result::ZipError, write::FileOptions, CompressionMethod, ZipWriter};
+#[cfg(unix)]
+use flate2::{write::GzEncoder, Compression};
+#[cfg(unix)]
+use tar::{Builder, Header};
+#[cfg(windows)]
+use zip::{write::FileOptions, ZipWriter};
 
 use crate::VERSION;
 
@@ -26,16 +31,10 @@ const INTERVAL: Duration = Duration::from_millis(500);
 /// scan.
 const QUEUED_PICTURES: usize = 4;
 const REPORT: &str = "scan.txt";
-
-#[derive(Debug, thiserror::Error)]
-pub enum RecordError {
-    #[error(transparent)]
-    Io(#[from] io::Error),
-    #[error(transparent)]
-    Zip(#[from] ZipError),
-    #[error(transparent)]
-    Png(#[from] png::EncodingError),
-}
+#[cfg(unix)]
+pub const PACKAGE_EXTENSION: &str = "tar.gz";
+#[cfg(windows)]
+pub const PACKAGE_EXTENSION: &str = "zip";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum RecordingState {
@@ -177,15 +176,53 @@ impl Recorder {
     }
 }
 
+#[cfg(unix)]
+struct Package(Builder<GzEncoder<BufWriter<File>>>);
+
+#[cfg(unix)]
+impl Package {
+    fn create(path: &Path) -> io::Result<Self> {
+        let file = BufWriter::new(File::create(path)?);
+        Ok(Self(Builder::new(GzEncoder::new(
+            file,
+            Compression::fast(),
+        ))))
+    }
+
+    fn add(&mut self, name: &str, data: &[u8]) -> io::Result<()> {
+        let mut header = Header::new_gnu();
+        header.set_size(data.len() as u64);
+        header.set_mode(0o600);
+        self.0.append_data(&mut header, name, data)
+    }
+
+    fn finish(self) -> io::Result<()> {
+        self.0.into_inner()?.finish()?.flush()
+    }
+}
+
+#[cfg(windows)]
+struct Package(ZipWriter<BufWriter<File>>);
+
+#[cfg(windows)]
+impl Package {
+    fn create(path: &Path) -> io::Result<Self> {
+        Ok(Self(ZipWriter::new(BufWriter::new(File::create(path)?))))
+    }
+
+    fn add(&mut self, name: &str, data: &[u8]) -> io::Result<()> {
+        self.0.start_file(name, FileOptions::default())?;
+        self.0.write_all(data)
+    }
+
+    fn finish(mut self) -> io::Result<()> {
+        self.0.finish()?.flush()
+    }
+}
+
 /// Writes up to [`MAX_PICTURES`] pictures and the report, returns how many pictures.
-fn write_package(
-    path: &Path,
-    camera: &str,
-    pictures: &Receiver<Picture>,
-) -> Result<usize, RecordError> {
-    // the pictures are already compressed
-    let options = FileOptions::default().compression_method(CompressionMethod::Stored);
-    let mut package = ZipWriter::new(BufWriter::new(File::create(path)?));
+fn write_package(path: &Path, camera: &str, pictures: &Receiver<Picture>) -> io::Result<usize> {
+    let mut package = Package::create(path)?;
     let mut report = format!(
         "Liana {VERSION} on {} {}\ncamera {camera}\n",
         std::env::consts::OS,
@@ -193,9 +230,8 @@ fn write_package(
     );
     let mut count = 0;
     for picture in pictures.iter().take(MAX_PICTURES) {
-        let name = format!("{count:03}.png");
-        package.start_file(name.as_str(), options)?;
-        package.write_all(&encode_png(&picture.grey)?)?;
+        let name = format!("{count:03}.bmp");
+        package.add(&name, &encode_bmp(&picture.grey))?;
         let read = picture
             .progress
             .map(|progress| format!("{} of {}", progress.seen(), progress.total()))
@@ -208,44 +244,75 @@ fn write_package(
         );
         count += 1;
     }
-    package.start_file(REPORT, options)?;
-    package.write_all(report.as_bytes())?;
-    package.finish()?.flush()?;
+    package.add(REPORT, report.as_bytes())?;
+    package.finish()?;
     Ok(count)
 }
 
-fn encode_png(grey: &Image) -> Result<Vec<u8>, png::EncodingError> {
-    let mut data = Vec::new();
-    let mut encoder = png::Encoder::new(&mut data, grey.side(), grey.side());
-    encoder.set_color(png::ColorType::Grayscale);
-    encoder.set_depth(png::BitDepth::Eight);
-    encoder.set_compression(png::Compression::Fast);
-    let mut writer = encoder.write_header()?;
-    writer.write_image_data(grey.data())?;
-    writer.finish()?;
-    Ok(data)
+/// An uncompressed BMP of 8 bits per pixel, a format simple enough to need no crate.
+fn encode_bmp(grey: &Image) -> Vec<u8> {
+    const FILE_HEADER: u32 = 14;
+    const INFO_HEADER: u32 = 40;
+    const GREYS: u32 = 256;
+    const PIXELS_AT: u32 = FILE_HEADER + INFO_HEADER + GREYS * 4;
+
+    let side = grey.side();
+    // each row is padded to 4 bytes
+    let row = side.next_multiple_of(4);
+    let pixels = row * side;
+    let mut data = Vec::with_capacity((PIXELS_AT + pixels) as usize);
+    data.extend(b"BM");
+    for field in [PIXELS_AT + pixels, 0, PIXELS_AT, INFO_HEADER, side, side] {
+        data.extend(field.to_le_bytes());
+    }
+    // one plane, 8 bits per pixel
+    for field in [1u16, 8] {
+        data.extend(field.to_le_bytes());
+    }
+    // no compression, no print resolution
+    for field in [0, pixels, 0, 0, GREYS, 0] {
+        data.extend(field.to_le_bytes());
+    }
+    for grey in 0..=u8::MAX {
+        data.extend([grey, grey, grey, 0]);
+    }
+    // the rows go from the bottom to the top
+    for line in grey.data().chunks_exact(side as usize).rev() {
+        data.extend(line);
+        data.resize(data.len() + (row - side) as usize, 0);
+    }
+    data
 }
 
 #[cfg(test)]
 mod tests {
     use std::{
         fs::File,
-        io::{Cursor, Read},
-        path::PathBuf,
+        io::Read,
+        path::{Path, PathBuf},
         sync::mpsc,
         time::Duration,
     };
 
     use bwk_bbqr::Progress;
     use bwk_qr::image::Image;
+    #[cfg(unix)]
+    use flate2::read::GzDecoder;
+    #[cfg(unix)]
+    use tar::Archive;
+    #[cfg(windows)]
     use zip::ZipArchive;
 
     use crate::airgap::recorder::{
-        write_package, Picture, Recorder, Recording, RecordingState, MAX_PICTURES, REPORT,
+        write_package, Picture, Recorder, Recording, RecordingState, MAX_PICTURES,
+        PACKAGE_EXTENSION, REPORT,
     };
 
     fn package_path(name: &str) -> PathBuf {
-        std::env::temp_dir().join(format!("liana-{name}-{}.zip", std::process::id()))
+        std::env::temp_dir().join(format!(
+            "liana-{name}-{}.{PACKAGE_EXTENSION}",
+            std::process::id()
+        ))
     }
 
     fn picture(progress: Option<Progress>) -> Picture {
@@ -257,14 +324,32 @@ mod tests {
         }
     }
 
-    fn entry(package: &mut ZipArchive<File>, name: &str) -> Vec<u8> {
-        let mut data = Vec::new();
-        package
-            .by_name(name)
+    #[cfg(unix)]
+    fn entries(path: &Path) -> Vec<(String, Vec<u8>)> {
+        Archive::new(GzDecoder::new(File::open(path).unwrap()))
+            .entries()
             .unwrap()
-            .read_to_end(&mut data)
-            .unwrap();
-        data
+            .map(|entry| {
+                let mut entry = entry.unwrap();
+                let name = entry.path().unwrap().display().to_string();
+                let mut data = Vec::new();
+                entry.read_to_end(&mut data).unwrap();
+                (name, data)
+            })
+            .collect()
+    }
+
+    #[cfg(windows)]
+    fn entries(path: &Path) -> Vec<(String, Vec<u8>)> {
+        let mut package = ZipArchive::new(File::open(path).unwrap()).unwrap();
+        (0..package.len())
+            .map(|index| {
+                let mut entry = package.by_index(index).unwrap();
+                let mut data = Vec::new();
+                entry.read_to_end(&mut data).unwrap();
+                (entry.name().to_owned(), data)
+            })
+            .collect()
     }
 
     #[test]
@@ -281,21 +366,21 @@ mod tests {
         drop(sender);
         assert_eq!(write_package(&path, "webcam", &receiver).unwrap(), 2);
 
-        let mut package = ZipArchive::new(File::open(&path).unwrap()).unwrap();
-        assert_eq!(package.len(), 3);
-        let png = entry(&mut package, "001.png");
-        let mut reader = png::Decoder::new(Cursor::new(png)).read_info().unwrap();
-        let mut pixels = vec![0; reader.output_buffer_size()];
-        reader.next_frame(&mut pixels).unwrap();
-        assert_eq!(pixels, [0, 1, 2, 3, 4, 5, 6, 7, 8]);
-        let report = String::from_utf8(entry(&mut package, REPORT)).unwrap();
+        let entries = entries(&path);
+        let names: Vec<&str> = entries.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(names, ["000.bmp", "001.bmp", REPORT]);
+        let bmp = &entries[1].1;
+        assert_eq!(bmp[..2], *b"BM");
+        assert_eq!(bmp.len(), 14 + 40 + 256 * 4 + 3 * 4);
+        assert_eq!(bmp[bmp.len() - 12..], [6, 7, 8, 0, 3, 4, 5, 0, 0, 1, 2, 0]);
+        let report = String::from_utf8(entries[2].1.clone()).unwrap();
         let lines: Vec<&str> = report.lines().skip(1).collect();
         assert_eq!(
             lines,
             [
                 "camera webcam",
-                "000.png at 400 ms, decoded in 15 ms, QR frames read so far: none",
-                "001.png at 400 ms, decoded in 15 ms, QR frames read so far: 2 of 3",
+                "000.bmp at 400 ms, decoded in 15 ms, QR frames read so far: none",
+                "001.bmp at 400 ms, decoded in 15 ms, QR frames read so far: 2 of 3",
             ]
         );
         std::fs::remove_file(path).unwrap();
@@ -330,8 +415,7 @@ mod tests {
         }
         drop(recorder);
         assert_eq!(receiver.recv().unwrap(), Ok(path.clone()));
-        let package = ZipArchive::new(File::open(&path).unwrap()).unwrap();
-        assert_eq!(package.len(), 2);
+        assert_eq!(entries(&path).len(), 2);
         std::fs::remove_file(path).unwrap();
     }
 

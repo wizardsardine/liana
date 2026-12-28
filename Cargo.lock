@@ -3679,7 +3679,6 @@ dependencies = [
  "libc",
  "log",
  "open",
- "png",
  "reqwest",
  "rfd",
  "rust-ini",

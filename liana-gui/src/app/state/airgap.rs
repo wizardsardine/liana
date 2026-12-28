@@ -17,6 +17,7 @@ use crate::{
         camera::{request_camera_access, CameraEvent, CameraFailure, CameraScanner, Flip},
         device::{Answer, Exchange},
         error::Error,
+        recorder::PACKAGE_EXTENSION,
     },
     app::settings::global::GlobalSettings,
     dir::LianaDirectory,
@@ -206,7 +207,7 @@ impl AirgapModal {
         scanner.recording.choose_file();
         let date = chrono::Local::now().format("%Y-%m-%d-%H-%M-%S");
         Task::perform(
-            get_path(format!("liana-qr-scan-{date}.zip"), true),
+            get_path(format!("liana-qr-scan-{date}.{PACKAGE_EXTENSION}"), true),
             Message::RecordTo,
         )
     }
