@@ -588,6 +588,10 @@ impl LianaDescriptor {
             } else {
                 continue;
             };
+            // Our descriptors only ever derive at a normal index. A hardened one cannot be ours.
+            if !der_index.is_normal() {
+                continue;
+            }
 
             // If any of the change and deposit addresses at this derivation index match, count it
             // as a change output.
@@ -2309,6 +2313,34 @@ mod tests {
         run_change_detection(desc, &secp);
         let desc = LianaDescriptor::from_str("tr(tpubD6NzVbkrYhZ4YdBUPkUhDYj6Sd1QK8vgiCf5RwHnAnSNK5ozemAZzPTYZbgQq4diod7oxFJJYGa8FNRHzRo7URkixzQTuudh38xRRdSc4Hu/<0;1>/*,{and_v(v:multi_a(1,[ffd63c8d/48'/1'/0'/2']tpubDExA3EC3iAsPxPhFn4j6gMiVup6V2eH3qKyk69RcTc9TTNRfFYVPad8bJD5FCHVQxyBT4izKsvr7Btd2R4xmQ1hZkvsqGBaeE82J71uTK4N/<2;3>/*,[da2ee873/48'/1'/0'/2']tpubDEbXY6RbN9mxAvQW797WxReGGkrdyRfdYcehVVaQQcQ3kyfhxSMcnU9qGpUVRHXXALvBtc99jcuxx5tkzcLaJbAukSNpP9h2ti4XFRosv1g/<2;3>/*),older(2)),multi_a(2,[ffd63c8d/48'/1'/0'/2']tpubDExA3EC3iAsPxPhFn4j6gMiVup6V2eH3qKyk69RcTc9TTNRfFYVPad8bJD5FCHVQxyBT4izKsvr7Btd2R4xmQ1hZkvsqGBaeE82J71uTK4N/<0;1>/*,[da2ee873/48'/1'/0'/2']tpubDEbXY6RbN9mxAvQW797WxReGGkrdyRfdYcehVVaQQcQ3kyfhxSMcnU9qGpUVRHXXALvBtc99jcuxx5tkzcLaJbAukSNpP9h2ti4XFRosv1g/<0;1>/*)})").unwrap();
         run_change_detection(desc, &secp);
+    }
+
+    #[test]
+    fn change_detection_hardened_index() {
+        let secp = secp256k1::Secp256k1::verification_only();
+        let desc = LianaDescriptor::from_str("wsh(or_d(pk([aabb0011/48'/0'/0'/2']xpub6Eze7yAT3Y1wGrnzedCNVYDXUqa9NmHVWck5emBaTbXtURbe1NWZbK9bsz1TiVE7Cz341PMTfYgFw1KdLWdzcM1UMFTcdQfCYhhXZ2HJvTW/<0;1>/*),and_v(v:pkh([aabb0012/48'/0'/0'/2']xpub6Bw79HbNSeS2xXw1sngPE3ehnk1U3iSPCgLYzC9LpN8m9nDuaKLZvkg8QXxL5pDmEmQtYscmUD8B9MkAAZbh6vxPzNXMaLfGQ9Sb3z85qhR/<0;1>/*),older(26352))))").unwrap();
+
+        // A PSBT whose change output is ours, but with a hardened derivation index advertised in
+        // its BIP32 derivations.
+        let der_desc = desc.change_descriptor().derive(999.into(), &secp);
+        let mut psbt = Psbt::from_unsigned_tx(bitcoin::Transaction {
+            version: bitcoin::transaction::Version::TWO,
+            lock_time: bitcoin::absolute::LockTime::ZERO,
+            input: Vec::new(),
+            output: vec![bitcoin::TxOut {
+                value: bitcoin::Amount::from_sat(100_000),
+                script_pubkey: der_desc.script_pubkey(),
+            }],
+        })
+        .unwrap();
+        der_desc.update_change_psbt_out(&mut psbt.outputs[0]);
+        assert_eq!(desc.change_indexes(&psbt, &secp).len(), 1);
+        for (_, der_path) in psbt.outputs[0].bip32_derivation.values_mut() {
+            let mut path: Vec<bip32::ChildNumber> = der_path.into_iter().copied().collect();
+            *path.last_mut().unwrap() = bip32::ChildNumber::from_hardened_idx(999).unwrap();
+            *der_path = path.into();
+        }
+        assert!(desc.change_indexes(&psbt, &secp).is_empty());
     }
 
     #[test]

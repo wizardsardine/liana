@@ -153,6 +153,7 @@ pub enum RbfErrorInfo {
     NotSignaling,
     DishonestSpend,
     UnfinalizablePsbt,
+    OutputWithoutAddress,
 }
 
 impl fmt::Display for RbfErrorInfo {
@@ -175,6 +176,10 @@ impl fmt::Display for RbfErrorInfo {
             Self::UnfinalizablePsbt => write!(
                 f,
                 "Replacement candidate PSBT cannot be finalized: it is not fully signed, or is malformed or malicious."
+            ),
+            Self::OutputWithoutAddress => write!(
+                f,
+                "Replacement candidate has an output which does not pay to an address (for instance an OP_RETURN): its fee cannot be bumped, it can only be cancelled."
             ),
         }
     }
@@ -1118,22 +1123,24 @@ impl DaemonControl {
             )));
         }
         // Get info about prev outputs to determine replacement outputs.
-        let prev_derivs: Vec<_> = prev_tx
-            .output
-            .iter()
-            .map(|txo| {
-                let address = bitcoin::Address::from_script(
-                    &txo.script_pubkey,
-                    self.config.bitcoin_config.network,
-                )
-                .expect("address already used in finalized transaction");
-                (
-                    address.clone(),
-                    txo.value,
-                    db_conn.derivation_index_by_address(&address),
-                )
-            })
-            .collect();
+        // An output which does not pay to an address (for instance an OP_RETURN) can't be ours. A
+        // cancel drops it along with the other payments, but we can't recreate it in a fee bump.
+        let mut prev_derivs = Vec::with_capacity(prev_tx.output.len());
+        for txo in &prev_tx.output {
+            match bitcoin::Address::from_script(
+                &txo.script_pubkey,
+                self.config.bitcoin_config.network,
+            ) {
+                Ok(address) => {
+                    let deriv = db_conn.derivation_index_by_address(&address);
+                    prev_derivs.push((address, txo.value, deriv));
+                }
+                Err(_) if is_cancel => {}
+                Err(_) => {
+                    return Err(CommandError::RbfError(RbfErrorInfo::OutputWithoutAddress));
+                }
+            }
+        }
         // Set the previous change address to that of the change output with the largest value
         // and then largest index.
         let prev_change_address = prev_derivs
@@ -2935,6 +2942,34 @@ mod tests {
         );
         // A target feerate not higher than the previous should return an error. This is tested in
         // the functional tests.
+
+        // A spend of coin b with an OP_RETURN output, as could be imported from a third party.
+        let CreateSpendResult::Success { mut psbt, .. } = control
+            .create_spend(&destinations, &[op_b], 1, None)
+            .unwrap()
+        else {
+            panic!("expect successful spend creation")
+        };
+        psbt.unsigned_tx.output.push(TxOut {
+            value: Amount::ZERO,
+            script_pubkey: ScriptBuf::new_op_return([0x42; 8]),
+        });
+        psbt.outputs.push(Default::default());
+        let psbt = signer.sign_psbt(psbt, &secp).unwrap();
+        let txid_b = psbt.unsigned_tx.compute_txid();
+        db_conn.store_spend(&psbt);
+        // Its fee cannot be bumped as we could not recreate the OP_RETURN output.
+        assert_eq!(
+            control.rbf_psbt(&txid_b, false, Some(10)),
+            Err(CommandError::RbfError(RbfErrorInfo::OutputWithoutAddress))
+        );
+        // But it can be cancelled.
+        let CreateSpendResult::Success { psbt, .. } =
+            control.rbf_psbt(&txid_b, true, None).unwrap()
+        else {
+            panic!("expect successful cancel creation")
+        };
+        assert_eq!(psbt.unsigned_tx.output.len(), 1);
 
         ms.shutdown();
     }

@@ -316,9 +316,9 @@ impl Labelled for SpendTx {
                 txid,
                 vout: vout as u32,
             }));
-            items.push(LabelItem::Address(
-                Address::from_script(&output.script_pubkey, self.network).unwrap(),
-            ));
+            if let Ok(addr) = Address::from_script(&output.script_pubkey, self.network) {
+                items.push(LabelItem::Address(addr));
+            }
         }
         items
     }
@@ -702,6 +702,50 @@ mod tests {
             spend_status_from_coins(&psbt, &coins, &dummy_desc(), 1),
             SpendStatus::Broadcast
         );
+    }
+
+    #[test]
+    fn spend_tx_labelled_skips_outputs_without_address() {
+        let input = OutPoint::new(dummy_txid(), 0);
+        let mut psbt = psbt_spending(&[input]);
+        let payment = address(1);
+        psbt.unsigned_tx.output = vec![
+            TxOut {
+                value: Amount::from_sat(90_000),
+                script_pubkey: payment.script_pubkey(),
+            },
+            TxOut {
+                value: Amount::ZERO,
+                script_pubkey: ScriptBuf::new_op_return([0x42; 8]),
+            },
+        ];
+        psbt.outputs = vec![Default::default(), Default::default()];
+        let coin = dummy_coin(input, None);
+        let coin_address = coin.address.clone();
+        let tx = SpendTx::new(
+            None,
+            psbt,
+            vec![coin],
+            &dummy_desc(),
+            &secp256k1::Secp256k1::verification_only(),
+            Network::Bitcoin,
+        );
+
+        let items = tx.labelled();
+        let addresses: Vec<&Address> = items
+            .iter()
+            .filter_map(|item| match item {
+                LabelItem::Address(addr) => Some(addr),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(addresses, vec![&coin_address, &payment]);
+        // Both outputs are still labelled by their outpoint.
+        let outpoints = items
+            .iter()
+            .filter(|item| matches!(item, LabelItem::OutPoint(_)))
+            .count();
+        assert_eq!(outpoints, 3);
     }
 
     const SALARY: &str = "salary";
