@@ -60,7 +60,7 @@ whose camera needs it; click it again to go back.
 
 When a scan does not complete, the pictures Liana receives help to find why. While scanning, open
 "QR code settings", check "Record the camera pictures" and choose where to save the file, then keep
-the camera on the device's codes for about 15 seconds. Liana saves a picture every 200 ms, up to 60,
+the camera on the device's codes for about a minute. Liana saves a picture every 500 ms, up to 120,
 in a zip file with a `scan.txt` telling how long each one took to read and how many codes were read
 so far. The file is complete when the box unchecks itself, when you uncheck it, or when the scan
 ends.

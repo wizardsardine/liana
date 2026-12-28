@@ -19,9 +19,9 @@ use zip::{result::ZipError, write::FileOptions, CompressionMethod, ZipWriter};
 
 use crate::VERSION;
 
-pub const MAX_PICTURES: usize = 60;
-/// Shorter than a signer shows each QR code for at 4 codes per second.
-const INTERVAL: Duration = Duration::from_millis(200);
+/// A minute of scan: the first pictures are lost to aiming and focusing the camera.
+pub const MAX_PICTURES: usize = 120;
+const INTERVAL: Duration = Duration::from_millis(500);
 /// The pictures waiting to be written. More are skipped, so a slow disk does not slow the
 /// scan.
 const QUEUED_PICTURES: usize = 4;
@@ -193,7 +193,7 @@ fn write_package(
     );
     let mut count = 0;
     for picture in pictures.iter().take(MAX_PICTURES) {
-        let name = format!("{count:02}.png");
+        let name = format!("{count:03}.png");
         package.start_file(name.as_str(), options)?;
         package.write_all(&encode_png(&picture.grey)?)?;
         let read = picture
@@ -283,7 +283,7 @@ mod tests {
 
         let mut package = ZipArchive::new(File::open(&path).unwrap()).unwrap();
         assert_eq!(package.len(), 3);
-        let png = entry(&mut package, "01.png");
+        let png = entry(&mut package, "001.png");
         let mut reader = png::Decoder::new(Cursor::new(png)).read_info().unwrap();
         let mut pixels = vec![0; reader.output_buffer_size()];
         reader.next_frame(&mut pixels).unwrap();
@@ -294,8 +294,8 @@ mod tests {
             lines,
             [
                 "camera webcam",
-                "00.png at 400 ms, decoded in 15 ms, QR frames read so far: none",
-                "01.png at 400 ms, decoded in 15 ms, QR frames read so far: 2 of 3",
+                "000.png at 400 ms, decoded in 15 ms, QR frames read so far: none",
+                "001.png at 400 ms, decoded in 15 ms, QR frames read so far: 2 of 3",
             ]
         );
         std::fs::remove_file(path).unwrap();
