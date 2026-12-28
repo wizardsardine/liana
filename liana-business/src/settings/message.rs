@@ -40,6 +40,8 @@ pub enum Msg {
     /// Change fiat currency.
     FiatCurrencyEdited(BackendCurrency),
 
+    ShowBuySell(bool),
+
     /// Change application language.
     LanguageEdited(SupportedLocale),
 }

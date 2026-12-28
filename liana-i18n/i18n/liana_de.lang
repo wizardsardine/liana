@@ -3,6 +3,48 @@
 # Format: id => "English" => "Translation"
 # Use \n for line breaks
 
+airgap-add-signer-title => "Add a signing device" => "Signiergerät hinzufügen"
+
+airgap-camera-allow-linux
+=> "Your user needs access to the camera's video device, usually by being in the video group. Allow it, then try again."
+=> "Dein Benutzer braucht Zugriff auf das Videogerät der Kamera, in der Regel über die Gruppe video. Erlaube den Zugriff und versuche es dann erneut.";;
+
+airgap-camera-allow-macos
+=> "Allow it in System Settings, Privacy & Security, Camera, by turning {$app} on. Then try again."
+=> "Erlaube den Zugriff unter Systemeinstellungen, Datenschutz & Sicherheit, Kamera, indem du {$app} aktivierst. Versuche es dann erneut.";;
+
+airgap-camera-allow-windows
+=> "Allow it in Settings, Privacy & security, Camera, by turning on \"Let desktop apps access your camera\". Then try again."
+=> "Erlaube den Zugriff unter Einstellungen, Datenschutz und Sicherheit, Kamera, indem du \"Desktop-Apps den Zugriff auf die Kamera erlauben\" aktivierst. Versuche es dann erneut.";;
+
+airgap-camera-refused
+=> "{$app} is not allowed to use the camera, so it cannot scan the answer of your signing device."
+=> "{$app} darf die Kamera nicht verwenden und kann daher die Antwort deines Signiergeräts nicht scannen.";;
+
+airgap-camera-refused-title => "Camera access refused" => "Kamerazugriff verweigert"
+
+airgap-error-title => "Signing device" => "Signiergerät"
+
+airgap-looking-for-qr
+=> "Looking for the signer's QR code..."
+=> "QR-Code des Signiergeräts wird gesucht...";;
+
+airgap-point-camera
+=> "Point the camera at your signer's screen."
+=> "Richte die Kamera auf den Bildschirm deines Signiergeräts.";;
+
+airgap-register-title => "Register the wallet" => "Wallet registrieren"
+
+airgap-show-request
+=> "Show this to your signer, then scan its answer back."
+=> "Zeige dies deinem Signiergerät und scanne dann seine Antwort.";;
+
+airgap-sign-title
+=> "Sign with a signing device"
+=> "Mit einem Signiergerät signieren";;
+
+airgap-verify-address-title => "Verify the address" => "Adresse prüfen"
+
 bitcoind-upgrade-hint
 => "Updating your Liana-managed Bitcoin node."
 => "Deine von Liana verwaltete Bitcoin-Node wird aktualisiert.";;
@@ -39,6 +81,8 @@ btn-approve => "Approve" => "Freigeben"
 
 btn-back => "Back" => "Zurück"
 
+btn-back-to-request => "Back to the request" => "Zurück zur Anfrage"
+
 btn-back-up-descriptor => "Back up descriptor" => "Deskriptor sichern"
 
 btn-backup-encrypted-descriptor
@@ -48,6 +92,8 @@ btn-backup-encrypted-descriptor
 btn-broadcast => "Broadcast" => "Senden"
 
 btn-bump-fee => "Bump fee" => "Gebühr erhöhen"
+
+btn-buy => "Buy" => "Kaufen"
 
 btn-cancel => "Cancel" => "Abbrechen"
 
@@ -149,9 +195,13 @@ btn-retry => "Retry" => "Erneut versuchen"
 
 btn-save => "Save" => "Speichern"
 
+btn-scan-response => "Scan the response" => "Antwort scannen"
+
 btn-see-more-details => "See more details" => "Mehr Details anzeigen"
 
 btn-select => "Select" => "Auswählen"
+
+btn-sell => "Sell" => "Verkaufen"
 
 btn-send-for-approval => "Send for approval" => "Zur Freigabe senden"
 
@@ -905,6 +955,8 @@ device-hot-key-test-only
 => "We recommend using this option only for test purposes"
 => "Wir empfehlen diese Option nur für Testzwecke";;
 
+device-import-xpub-qr => "Import xpub by QR code" => "xpub per QR-Code importieren"
+
 device-install-firmware-version-or-later
 => "Install firmware version {$version} \nor later"
 => "Installiere Firmware-Version {$version}\noder neuer";;
@@ -1083,6 +1135,14 @@ home-checking-transactions
 => "Checking for new transactions"
 => "Neue Transaktionen werden gesucht";;
 
+home-fund-wallet-description
+=> "Receive bitcoin from a wallet or exchange you already use, or buy some from a partner."
+=> "Empfange Bitcoin von einem Wallet oder einer Börse, die du bereits nutzt, oder kaufe welche bei einem Partner.";;
+
+home-fund-wallet-title => "Fund your wallet" => "Zahle Guthaben in dein Wallet ein"
+
+home-no-funds-to-sell => "No funds to sell" => "Kein Guthaben zum Verkaufen"
+
 home-payment-history => "Payment history" => "Zahlungsverlauf"
 
 home-recovery-left
@@ -1115,6 +1175,10 @@ hw-display-address-unavailable
 => "Liana cannot request the device to display the address. \n Verify it with the QR code in the options below."
 => "Liana kann die Adresse nicht auf dem Gerät anzeigen lassen.\nPrüfe sie anhand des QR-Codes in den Optionen unten.";;
 
+hw-no-segwit-miniscript
+=> "This device doesn't support miniscript."
+=> "Dieses Gerät unterstützt Miniscript nicht.";;
+
 hw-no-taproot-miniscript
 => "This device doesn't support Taproot. Switch to Segwit or use another device."
 => "Dieses Gerät unterstützt Taproot nicht. Wechsle zu Segwit oder verwende ein anderes Gerät.";;
@@ -1146,6 +1210,10 @@ installer-add-key => "Add key" => "Schlüssel hinzufügen"
 installer-add-safety-net-key
 => "Add Safety Net key"
 => "Safety-Net-Schlüssel hinzufügen";;
+
+installer-airgapped-key-added-another-way
+=> "This signer's key is already in the wallet as {$name}, added another way."
+=> "Der Schlüssel dieses Signiergeräts ist bereits als {$name} im Wallet und wurde auf andere Weise hinzugefügt.";;
 
 installer-already-have-node
 => "I already have a node"
@@ -1291,10 +1359,6 @@ installer-create-datadir-path-failed
 => "Failed to create datadir path: {$error}"
 => "Das Datenverzeichnis konnte nicht erstellt werden: {$error}";;
 
-installer-create-random-key
-=> "Or create a new random key:"
-=> "Oder erzeuge einen neuen zufälligen Schlüssel:";;
-
 installer-custom-template-description-1
 => "For this setup you will need to define your primary and recovery spending paths. For security reasons, we suggest you use a separate signing device, commonly known as a hardware wallet, for each key belonging to them."
 => "Für diese Konfiguration musst du den Hauptpfad und die Wiederherstellungspfade festlegen. Aus Sicherheitsgründen empfehlen wir, für jeden darin verwendeten Schlüssel ein eigenes Signiergerät zu nutzen, auch als Hardware-Wallet bekannt.";;
@@ -1402,6 +1466,10 @@ installer-expanding-multisig-wallet
 installer-export-backup-failed
 => "Failed to export backup"
 => "Die Sicherung konnte nicht exportiert werden";;
+
+installer-extended-public-key
+=> "Extended public key:"
+=> "Erweiterter öffentlicher Schlüssel:";;
 
 installer-finalize-installation
 => "Finalize installation"
@@ -2173,6 +2241,10 @@ psbt-select-signing-device
 => "Select signing device to sign with:"
 => "Signiergerät zum Signieren auswählen:";;
 
+psbt-sign-qr
+=> "Sign by QR code with any signing device"
+=> "Per QR-Code mit einem beliebigen Signiergerät signieren";;
+
 psbt-sign-save-before-export
 => "Sign or save the transaction first to enable export"
 => "Signiere oder speichere die Transaktion zuerst, um sie exportieren zu können";;
@@ -2195,6 +2267,36 @@ psbts-signatures-collected
 => "{ $threshold ->\n    [one] {$count}/{$threshold} signature collected\n   *[other] {$count}/{$threshold} signatures collected\n}"
 => "{ $threshold ->\n    [one] {$count}/{$threshold} Signatur vorhanden\n   *[other] {$count}/{$threshold} Signaturen vorhanden\n}";;
 
+qr-brightness => "Brightness: {$percent}%" => "Helligkeit: {$percent}%"
+
+qr-camera => "Camera" => "Kamera"
+
+qr-density => "Density" => "Dichte"
+
+qr-flip-horizontal => "Flip horizontally" => "Horizontal spiegeln"
+
+qr-flip-vertical => "Flip vertically" => "Vertikal spiegeln"
+
+qr-frame-rate => "Speed" => "Geschwindigkeit"
+
+qr-record => "Record the camera pictures" => "Kamerabilder aufzeichnen"
+
+qr-record-failed
+=> "Could not save the pictures: {$error}"
+=> "Die Bilder konnten nicht gespeichert werden: {$error}";;
+
+qr-record-note
+=> "Saves what the camera sees to a file you can send us when a scan fails. It can show the keys, addresses and transactions of your wallet, and what is around the device."
+=> "Speichert, was die Kamera sieht, in einer Datei, die du uns senden kannst, wenn ein Scan fehlschlägt. Sie kann die Schlüssel, Adressen und Transaktionen deines Wallets zeigen, und was sich um das Gerät herum befindet.";;
+
+qr-record-on
+=> "Recording, up to {$max} pictures."
+=> "Aufzeichnung läuft, bis zu {$max} Bilder.";;
+
+qr-record-saved => "Pictures saved to {$path}" => "Bilder gespeichert in {$path}"
+
+qr-settings => "QR code settings" => "QR-Code-Einstellungen"
+
 receive-address-label-placeholder
 => "Enter an address label"
 => "Adressbeschriftung eingeben";;
@@ -2213,6 +2315,10 @@ receive-previous-addresses
 => "Previously generated addresses still awaiting deposit"
 => "Erzeugte Adressen ohne Zahlungseingang";;
 
+receive-qr-unavailable
+=> "Cannot show the QR code"
+=> "Der QR-Code kann nicht angezeigt werden";;
+
 receive-select-device
 => "Select device to verify address on:"
 => "Gerät zur Adressprüfung auswählen:";;
@@ -2220,6 +2326,10 @@ receive-select-device
 receive-specter-diy-tooltip => "For Specter DIY devices" => "Für Specter-DIY-Geräte"
 
 receive-verify-address => "Verify address" => "Adresse prüfen"
+
+receive-verify-bip377 => "BIP-0377" => "BIP-0377"
+
+receive-verify-specter-diy => "Specter DIY" => "Specter DIY"
 
 recovery-coins-total
 => "{ $count ->\n    [one] Can recover 1 coin totalling\n   *[other] Can recover {$count} coins totalling\n}"
@@ -2241,6 +2351,10 @@ recovery-signatures-from
 => "{ $count ->\n    [one] 1 signature from\n   *[other] {$count} signatures from\n}"
 => "{ $count ->\n    [one] 1 Signatur von\n   *[other] {$count} Signaturen von\n}";;
 
+settings-add-qr-signer
+=> "Add a signing device by QR code"
+=> "Signiergerät per QR-Code hinzufügen";;
+
 settings-alias => "Alias" => "Alias"
 
 settings-alias-too-long
@@ -2254,6 +2368,10 @@ settings-backup-encrypted-descriptor-tooltip
 settings-block-height => "Block height:" => "Blockhöhe:"
 
 settings-blockchain-rescan => "Blockchain rescan" => "Blockchain erneut scannen"
+
+settings-buy-sell
+=> "Buy and sell buttons:"
+=> "Schaltflächen zum Kaufen und Verkaufen:";;
 
 settings-change-node-or-connect
 => "I want to change node type or use Liana Connect"
@@ -2284,6 +2402,32 @@ settings-date-invalid
 => "Das angegebene Datum ist ungültig";;
 
 settings-day => "Day:" => "Tag:"
+
+settings-device-connection => "Connection" => "Verbindung"
+
+settings-device-fingerprint => "Fingerprint" => "Fingerprint"
+
+settings-device-model => "Model" => "Modell"
+
+settings-device-plug-to-register
+=> "Plug the device in to register the wallet on it."
+=> "Verbinde das Gerät, um das Wallet darauf zu registrieren.";;
+
+settings-device-qr => "QR code" => "QR-Code"
+
+settings-device-registered
+=> "Registered on this wallet"
+=> "Für dieses Wallet registriert";;
+
+settings-device-usb => "USB" => "USB"
+
+settings-device-vendor => "Vendor" => "Hersteller"
+
+settings-device-version => "Firmware version" => "Firmware-Version"
+
+settings-devices-empty
+=> "No signing device recorded yet. They are recorded when used over USB or added by QR code."
+=> "Noch keine Signiergeräte gespeichert. Sie werden gespeichert, wenn sie per USB verwendet oder per QR-Code hinzugefügt werden.";;
 
 settings-email-invalid => "Email is invalid" => "Ungültige E-Mail-Adresse"
 
@@ -2320,8 +2464,12 @@ settings-export-transactions-description
 settings-export-wallet => "Export wallet" => "Wallet exportieren"
 
 settings-export-wallet-description
-=> "File (not encrypted) with wallet info useful to sync labels and data on other devices."
-=> "Unverschlüsselte Datei mit Wallet-Informationen zum Abgleichen von Beschriftungen und Daten auf anderen Geräten.";;
+=> "File with wallet info useful to sync labels and data on other devices."
+=> "Datei mit Wallet-Informationen zum Abgleichen von Beschriftungen und Daten auf anderen Geräten.";;
+
+settings-export-wallet-encrypt
+=> "Encrypt with the wallet's keys (BIP-138)"
+=> "Mit den Schlüsseln des Wallets verschlüsseln (BIP-138)";;
 
 settings-fiat-price => "Fiat price:" => "Fiatpreis:"
 
@@ -2361,6 +2509,10 @@ settings-not-running => "Not running" => "Nicht aktiv"
 
 settings-other-formats => "Other formats" => "Andere Formate"
 
+settings-remove-device
+=> "Forget the signing device #{$fingerprint}? It is removed from the signing devices of every wallet, and its key stays in the wallets."
+=> "Signiergerät #{$fingerprint} vergessen? Es wird aus den Signiergeräten aller Wallets entfernt, sein Schlüssel bleibt in den Wallets.";;
+
 settings-rescan-success
 => "Successfully rescanned the blockchain"
 => "Blockchain erfolgreich erneut gescannt";;
@@ -2372,6 +2524,8 @@ settings-running => "Running" => "Aktiv"
 settings-section-about => "About" => "Über Liana"
 
 settings-section-backend => "Backend" => "Backend"
+
+settings-section-devices => "Signing devices" => "Signiergeräte"
 
 settings-section-general => "General" => "Allgemein"
 

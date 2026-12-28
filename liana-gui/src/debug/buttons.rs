@@ -349,6 +349,9 @@ fn wallet_1() -> Vec<Entry> {
         opt("btn_start_rescan(true, msg)",    |m| btn::btn_start_rescan(true, m)),
         opt("btn_reset_timelock(msg, true)",  |m| btn::btn_reset_timelock(m, true)),
         opt("btn_reset_timelock(msg, false)", |m| btn::btn_reset_timelock(m, false)),
+        req("btn_buy(msg, false, true)",      || btn::btn_buy((), false, true)),
+        req("btn_buy(msg, true, false)",      || btn::btn_buy((), true, false)),
+        opt("btn_sell(msg)",                  btn::btn_sell),
     ]
 }
 
