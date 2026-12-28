@@ -46,7 +46,7 @@ use crate::{
     },
     backup::{self, Backup},
     daemon::{
-        model::{HistoryCursor, HistoryTransaction, Labelled},
+        model::{HistoryCursor, HistoryTransaction},
         Daemon, DaemonBackend, DaemonError,
     },
     dir::{LianaDirectory, NetworkDirectory},
@@ -449,6 +449,14 @@ pub fn export_subscription(
     })
 }
 
+/// The label of a transaction as displayed in the transactions list, as a quoted CSV field.
+fn csv_label(label: &liana::label::Label) -> String {
+    match label.value() {
+        Some(label) if !label.is_empty() => format!("\"{}\"", label.replace('"', "\"\"")),
+        _ => String::new(),
+    }
+}
+
 pub async fn export_transactions(
     sender: &UnboundedSender<Progress>,
     daemon: Option<Arc<dyn Daemon + Sync + Send>>,
@@ -506,7 +514,7 @@ pub async fn export_transactions(
     let mut txs: Vec<_> = map.into_values().collect();
     txs.sort_by(|a, b| b.compare(a));
 
-    for mut tx in txs {
+    for tx in txs {
         let date_time = tx
             .time
             .map(|t| {
@@ -521,16 +529,7 @@ pub async fn export_transactions(
             })
             .unwrap_or("".to_string());
 
-        let txid = tx.txid.clone().to_string();
-        let txid_label = tx.labels().get(&txid).cloned();
-        let mut label = if let Some(txid) = txid_label {
-            txid
-        } else {
-            "".to_string()
-        };
-        if !label.is_empty() {
-            label = format!("\"{label}\"");
-        }
+        let label = csv_label(&tx.label());
         let txid = tx.txid.to_string();
         let fee = tx.wallet_tx.fee().unwrap_or(Amount::ZERO).to_sat() as i128;
         let mut inputs_amount = 0;
@@ -1515,6 +1514,18 @@ pub mod tests {
 
     pub fn test_asset(name: &str) -> Vec<u8> {
         fs::read(test_asset_path(name)).unwrap()
+    }
+
+    #[test]
+    fn test_csv_label() {
+        use liana::label::Label;
+        assert_eq!(csv_label(&Label::None), "");
+        assert_eq!(csv_label(&Label::Own("rent".into())), "\"rent\"");
+        assert_eq!(csv_label(&Label::Payment("rent".into())), "\"rent\"");
+        assert_eq!(
+            csv_label(&Label::Own("a \"b\", c".into())),
+            "\"a \"\"b\"\", c\""
+        );
     }
 
     #[tokio::test]
