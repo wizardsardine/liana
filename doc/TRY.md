@@ -148,8 +148,8 @@ Click on continue until we finalize the installation.
 ## Step 2: have fun
 
 Once synchronized, Liana will open the wallet.
-You can generate a receive address in the "Receive" menu. You can get signet coins from the signet
-faucet at https://signet.bc-2.jp/.
+You can generate a receive address in the "Receive" menu. If someone you know already has signet
+coins, ask them to send a small amount to that address.
 
 If you want to try the timelocked recovery path, receive some coins and wait for some blocks (2 for
 my own configuration, but it depends on what you configured previously). Then you can click on
