@@ -1291,10 +1291,6 @@ installer-create-datadir-path-failed
 => "Failed to create datadir path: {$error}"
 => "Das Datenverzeichnis konnte nicht erstellt werden: {$error}";;
 
-installer-create-random-key
-=> "Or create a new random key:"
-=> "Oder erzeuge einen neuen zufälligen Schlüssel:";;
-
 installer-custom-template-description-1
 => "For this setup you will need to define your primary and recovery spending paths. For security reasons, we suggest you use a separate signing device, commonly known as a hardware wallet, for each key belonging to them."
 => "Für diese Konfiguration musst du den Hauptpfad und die Wiederherstellungspfade festlegen. Aus Sicherheitsgründen empfehlen wir, für jeden darin verwendeten Schlüssel ein eigenes Signiergerät zu nutzen, auch als Hardware-Wallet bekannt.";;

@@ -1291,10 +1291,6 @@ installer-create-datadir-path-failed
 => "Failed to create datadir path: {$error}"
 => "No se pudo crear la ruta del directorio de datos: {$error}";;
 
-installer-create-random-key
-=> "Or create a new random key:"
-=> "O cree una nueva clave aleatoria:";;
-
 installer-custom-template-description-1
 => "For this setup you will need to define your primary and recovery spending paths. For security reasons, we suggest you use a separate signing device, commonly known as a hardware wallet, for each key belonging to them."
 => "Para esta configuración tendrás que definir tus rutas de gasto principal y de recuperación. Por motivos de seguridad, te sugerimos usar un hardware wallet distinto para cada clave que pertenezca a ellas.";;
@@ -1969,6 +1965,12 @@ network-this-is-a => "THIS IS A{ \" \" }" => "ESTE ES UN{ \" \" }"
 
 network-wallet => "{$network} WALLET" => "BILLETERA {$network}"
 
+node-third-party-warning-body
+=> "A third-party node can show you incorrect balances and transactions."
+=> NONE;;
+
+node-third-party-warning-title => "Only connect to a node you control." => NONE
+
 pill-active => "Active" => "Activa"
 
 pill-always-available => "Always available" => "Siempre disponible"
@@ -2248,8 +2250,8 @@ settings-alias-too-long
 => "Introduce un alias que no sea demasiado largo";;
 
 settings-backup-encrypted-descriptor-tooltip
-=> "An encrypted descriptor file (.bip138) you can store anywhere. To decrypt it, you need one of your signing devices or extended public keys."
-=> "Un archivo de descriptor cifrado (.bip138) que puedes guardar en cualquier sitio. Para descifrarlo necesitas uno de tus dispositivos de firma o una de tus claves públicas extendidas.";;
+=> "An encrypted descriptor file (.bip138). Keep copies in as many private places as you can. To decrypt it, you need one of your signing devices or extended public keys."
+=> NONE;; # "Un archivo de descriptor cifrado (.bip138) que puedes guardar en cualquier sitio. Para descifrarlo necesitas uno de tus dispositivos de firma o una de tus claves públicas extendidas."
 
 settings-block-height => "Block height:" => "Altura de bloque:"
 
@@ -2588,6 +2590,14 @@ transactions-rbf-descendants-one
 transactions-rbf-descendants-some
 => "The following transactions are spending one or more outputs from the transaction to be replaced and will be dropped when the replacement is broadcast, along with any other transactions that depend on them:"
 => "Las siguientes transacciones gastan una o más salidas de la transacción que se va a reemplazar y serán descartadas cuando se transmita el reemplazo, junto con cualquier otra transacción que dependa de ellas:";;
+
+transactions-rbf-disabled-body
+=> "Its signatures don't match your coins, so the node you are connected to may be providing false data. Connect to a different node, ideally your own, in Settings > Node and check your payment."
+=> NONE;;
+
+transactions-rbf-disabled-title
+=> "This transaction can't be bumped or cancelled."
+=> NONE;;
 
 transactions-rbf-feerate-warning
 => "Feerate must be greater than previous value and less than or equal to 1000 sats/vbyte"
