@@ -584,6 +584,8 @@ business-xpub-replace-existing-help
 
 business-your-keys => "Your keys"
 
+changelog-title => "What's new in {$app} {$version}"
+
 coins-address-label => "Address label:"
 
 coins-block-height => "Block height:"
@@ -1427,6 +1429,8 @@ launcher-delete-title-alias
 
 launcher-delete-warning-irreversible => "WARNING: This cannot be undone."
 
+launcher-docs => "Docs"
+
 launcher-read-daemon-config-failed
 => "Failed to read daemon configuration file in the directory: {$path}";;
 
@@ -1971,6 +1975,8 @@ spend-tx-label => "Transaction label"
 
 spend-warning-recovery-own-address
 => "Recovery address belongs to the same wallet. If you can no longer spend with the primary path, use an address from a different wallet instead.";;
+
+tab-changelog => "Release notes"
 
 tab-installer => "Installer"
 

@@ -10,7 +10,7 @@ use crate::{
     t,
 };
 
-use super::tab;
+use super::{changelog::Changelog, tab};
 
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug)]
@@ -72,6 +72,25 @@ where
             tabs_created: 1,
             _phantom: PhantomData,
         }
+    }
+
+    /// Open the release notes in a new tab and focus it. If they are already open in this
+    /// pane, focus that tab instead.
+    pub fn open_changelog(&mut self, changelog: Changelog) {
+        if let Some(i) = self
+            .tabs
+            .iter()
+            .position(|tab| matches!(tab.state, tab::State::Changelog(_)))
+        {
+            self.focused_tab = i;
+            return;
+        }
+        self.tabs_created += 1;
+        self.tabs.push(tab::Tab::new(
+            self.tabs_created,
+            tab::State::Changelog(changelog),
+        ));
+        self.focused_tab = self.tabs.len() - 1;
     }
 
     fn add_tab(&mut self, cfg: &Config) -> Task<Message<M>> {

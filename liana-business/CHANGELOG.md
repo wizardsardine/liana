@@ -15,6 +15,7 @@ Business is listed below.
 - Rework the business settings views.
 - Export the encrypted descriptor from the business settings.
 - Translate the business installer and settings screens.
+- Show the release notes in a new tab the first time a new version is opened.
 
 #### Packaging
 

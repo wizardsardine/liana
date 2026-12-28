@@ -7,6 +7,7 @@ let
         (craneLib.fileset.commonCargoSources rootPath)
         (lib.fileset.maybeMissing (rootPath + "/liana-ui/static"))
         (rootPath + "/liana-i18n/i18n")
+        (rootPath + "/CHANGELOG.md")
       ];
     };
     strictDeps = true;

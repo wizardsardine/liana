@@ -8,13 +8,17 @@ use liana::miniscript::bitcoin::Network;
 use liana_i18n::{self as i18n, SupportedLocale};
 use liana_ui::{
     component::{
-        button::{btn_add_wallet, btn_delete_wallet, btn_remove, btn_select, EntryWidth},
+        button::{
+            btn_add_wallet, btn_delete_wallet, btn_remove, btn_select, subtle_link, EntryWidth,
+        },
         card, installer as installer_layout,
         list::{self, EntryAccent},
         notification,
         text::{new, short_email},
     },
-    icon, image, theme,
+    icon, image,
+    spacing::{HSpacing, VSpacing},
+    theme,
     widget::{modal::Modal, Column, Container, Element, SpaceExt},
 };
 use lianad::config::ConfigError;
@@ -35,6 +39,7 @@ use crate::{
     t,
 };
 
+const DOCS_URL: &str = "https://docs.lianawallet.com";
 const NETWORKS: [Network; 5] = [
     Network::Bitcoin,
     Network::Testnet,
@@ -127,6 +132,12 @@ impl Launcher {
                 Task::perform(async move { (datadir_path, network) }, |(d, n)| {
                     Message::Install(d, n, UserFlow::CreateWallet)
                 })
+            }
+            Message::View(ViewMessage::OpenDocs) => {
+                if let Err(e) = open::that_detached(DOCS_URL) {
+                    tracing::error!("Error opening '{}': {}", DOCS_URL, e);
+                }
+                Task::none()
             }
             Message::View(ViewMessage::ShareXpubs) => {
                 let datadir_path = self.datadir_path.clone();
@@ -272,12 +283,25 @@ impl Launcher {
             .align_x(Alignment::Center)
             .spacing(30);
 
-        let content = launcher_layout(
-            previous_message,
-            self.displayed_networks.as_slice(),
-            self.network,
-            body,
-        );
+        let links = row![
+            subtle_link(t!("launcher-docs"), Some(ViewMessage::OpenDocs)),
+            subtle_link(t!("tab-changelog"), Some(ViewMessage::OpenChangelog)),
+        ]
+        .spacing(HSpacing::XL);
+        let footer = Container::new(Element::from(links).map(Message::View))
+            .center_x(Length::Fill)
+            .padding(VSpacing::M.pixels() as u16);
+
+        let content: Element<'_, Message> = column![
+            launcher_layout(
+                previous_message,
+                self.displayed_networks.as_slice(),
+                self.network,
+                body,
+            ),
+            footer,
+        ]
+        .into();
 
         if let Some(modal) = &self.delete_wallet_modal {
             Modal::new(Container::new(content).height(Length::Fill), modal.view())
@@ -428,6 +452,9 @@ pub enum ViewMessage {
     CreateWallet,
     AddWalletToList(bool),
     ShareXpubs,
+    OpenDocs,
+    /// Handled by the GUI, which opens the release notes in a new tab.
+    OpenChangelog,
     SelectNetwork(Network),
     StartInstall(Network),
     Check,

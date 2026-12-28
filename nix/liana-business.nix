@@ -7,6 +7,8 @@ let
         (craneLib.fileset.commonCargoSources rootPath)
         (lib.fileset.maybeMissing (rootPath + "/liana-ui/static"))
         (rootPath + "/liana-i18n/i18n")
+        (rootPath + "/CHANGELOG.md")
+        (rootPath + "/liana-business/CHANGELOG.md")
         (rootPath + "/liana-business/build.rs")
         (rootPath + "/liana-ui/static/logos/liana-business.ico")
       ];

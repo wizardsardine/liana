@@ -18,13 +18,13 @@ use liana_business::BusinessSettings;
 use liana_gui::{
     app::settings::global::GlobalSettings,
     args::{args_to_config, parse_args},
-    gui::GUI,
+    gui::{changelog, GUI},
     logger::parse_log_level,
     window::{create_app_settings, create_window_settings, load_initial_size},
 };
 use liana_i18n as i18n;
 
-use liana_business::VERSION;
+use liana_business::{CHANGELOG, VERSION};
 
 /// Type alias for liana-business GUI.
 ///
@@ -58,7 +58,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some(default_network),
     )?;
 
-    let config = args_to_config(&args, Some(default_network), "Liana Business".into())?;
+    let config = args_to_config(&args, Some(default_network), "Liana Business".into())?
+        .with_changelog(changelog::Source {
+            text: CHANGELOG,
+            base_url: concat!(
+                "https://github.com/wizardsardine/liana/blob/master/",
+                "liana-business/"
+            ),
+        });
     let log_level = parse_log_level()?;
     i18n::init(GlobalSettings::load_locale(&GlobalSettings::path(
         &config.liana_directory,

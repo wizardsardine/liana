@@ -26,7 +26,10 @@ use crate::{
     },
     dir::LianaDirectory,
     export::import_backup_at_launch,
-    gui::bitcoind_upgrade::{self, Upgrade},
+    gui::{
+        bitcoind_upgrade::{self, Upgrade},
+        changelog::{self, Changelog},
+    },
     hw::HardwareWalletConfig,
     installer::{self, Installer},
     launcher::{self, Launcher},
@@ -56,6 +59,7 @@ where
     Loader(Box<Loader>),
     Login(Box<login::LianaLiteLogin>),
     App(app::App<S>),
+    Changelog(Changelog),
     #[doc(hidden)]
     _Phantom(PhantomData<M>),
 }
@@ -102,6 +106,7 @@ where
     Load(Box<loader::Message>),
     Run(Box<app::Message>),
     Login(Box<login::Message>),
+    Changelog(changelog::Message),
     /// Result of connecting to backend for RunLianaBusiness flow
     BusinessConnected(BusinessConnectResult),
 }
@@ -174,6 +179,7 @@ where
             State::Upgrade(_) => t!("bitcoind-upgrade-title", version = bitcoind::VERSION),
             State::Login(_) => t!("common-login"),
             State::App(a) => a.title().to_string(),
+            State::Changelog(_) => t!("tab-changelog"),
             State::_Phantom(_) => unreachable!(),
         }
     }
@@ -218,6 +224,10 @@ where
                 }
                 _ => l.update(*msg).map(|msg| Message::Launch(Box::new(msg))),
             },
+            (State::Changelog(changelog), Message::Changelog(message)) => {
+                changelog.update(message);
+                Task::none()
+            }
             (State::Upgrade(upgrade), Message::Upgrade(message)) => match message {
                 bitcoind_upgrade::Message::Continue | bitcoind_upgrade::Message::Skip => {
                     self.finish_upgrade()
@@ -606,7 +616,7 @@ where
             State::Loader(v) => v.subscription().map(|msg| Message::Load(Box::new(msg))),
             State::App(v) => v.subscription().map(|msg| Message::Run(Box::new(msg))),
             State::Launcher(v) => v.subscription().map(|msg| Message::Launch(Box::new(msg))),
-            State::Login(_) => Subscription::none(),
+            State::Login(_) | State::Changelog(_) => Subscription::none(),
             State::_Phantom(_) => unreachable!(),
         }])
     }
@@ -619,6 +629,7 @@ where
             State::Launcher(v) => v.view().map(|msg| Message::Launch(Box::new(msg))),
             State::Loader(v) => v.view().map(|msg| Message::Load(Box::new(msg))),
             State::Login(v) => v.view().map(|msg| Message::Login(Box::new(msg))),
+            State::Changelog(v) => v.view().map(Message::Changelog),
             State::_Phantom(_) => unreachable!(),
         }
     }
@@ -630,7 +641,7 @@ where
             State::Launcher(s) => s.stop(),
             State::Installer(s) => s.stop(),
             State::App(s) => s.stop(),
-            State::Login(_) => {}
+            State::Login(_) | State::Changelog(_) => {}
             State::_Phantom(_) => unreachable!(),
         }
     }
