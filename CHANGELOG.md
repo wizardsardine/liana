@@ -1,6 +1,122 @@
 
 # Liana daemon and GUI release notes
 
+## 17.0
+
+This release brings air-gapped signing devices over QR codes to liana-gui, a "Signing devices"
+settings section tracking the devices of a wallet, the BIP-139 wallet backup format, "Buy" and
+"Sell" buttons on the home page, and the German and Spanish translations. The Linux binaries are
+now built with Nix instead of Guix, and the Windows application ships as an installer.
+
+### Breaking changes
+
+#### Liana GUI
+
+- The wallet backup is now exported in the BIP-139 format, encrypted with BIP-138 by default.
+  Liana v16 and below cannot import it. Importing is unaffected: the backups written by previous
+  versions are still read.
+- The Ledger Bitcoin application must be at version 2.6.0 or later, for every descriptor type. The
+  minimum was 2.1.0 (2.2.1 for Taproot). A device running an older application is asked to
+  upgrade before it can be used. Version 2.2.10 is the only exception: it is the last one
+  available on the end-of-life Ledger Nano S, which is accepted with a warning in the signing
+  modal advising to replace the device.
+
+#### Packaging
+
+- The Windows application is distributed as a `-setup.exe` installer instead of a bare `.exe`.
+
+### Features
+
+#### Liana GUI
+
+- QR signing devices: Liana works with air-gapped signing devices over QR codes, exchanging
+  BIP-377 messages carried in BBQr and reading the answers with the camera. A QR device can share
+  its keys in the installer ("Import xpub by QR Code"), register the wallet, sign a PSBT and verify
+  an address. "Sign by QR code with any signing device" signs with a device not saved in the
+  wallet. See [`doc/QR_EXCHANGE.md`](doc/QR_EXCHANGE.md).
+- "QR code settings" under each QR code: density, speed, brightness, camera selection and flipping
+  of the camera picture, kept for the later exchanges. A modal explains how to allow the camera
+  when its permission is refused.
+- Signing devices: the devices of a wallet, USB or QR, are recorded with their kind, firmware
+  version and wallet registrations, and listed in a new "Signing devices" settings section. From
+  there a device can be inspected, removed, registered with "Register on device", and a QR device
+  can be added with "Add a signing device by QR code".
+- Verify an address on any tracked device holding a key of the wallet, USB or QR. For a QR device,
+  a toggle in the QR code settings switches between BIP-377 and the Specter DIY address QR.
+- Wallet backup: export it in the BIP-139 format, encrypted with BIP-138 by default, with the
+  device registrations. BIP-139 bip388 wallet policy accounts are imported, and a backup can be
+  decrypted with a key scanned by QR code.
+- Add "Buy" and "Sell" buttons next to the balance on the home page, and a "Fund your wallet" card
+  on an empty wallet. They open our partner page in the browser: nothing is bought or sold in the
+  application, and no address, balance or other wallet data is sent. A "Buy and sell buttons"
+  toggle in the general settings hides them.
+- Internationalisation: add the German and Spanish catalogs.
+- Try every xpub of a Coldcard JSON file to decrypt a backup, and select the Coldcard xpub of the
+  expected network.
+- Hide the seed phrase generation behind "Other options" in the "Share Xpub" modal.
+- Advise keeping the encrypted descriptor backup private.
+- Name the exported descriptor file `Liana-<checksum>.txt` instead of `liana-<checksum>.txt`.
+
+#### Liana daemon
+
+- Accept a fractional `poll_interval_secs` in the configuration.
+- Return the new `OutputWithoutAddress` RBF error when asked to bump the fee of a transaction with
+  an output that has no address.
+
+#### Liana
+
+- Add `LianaDescriptor::checksum()`.
+
+#### Dependencies
+
+- Add bwk-qr, bwk-bbqr, bwk-camera and bip377 for the QR signing devices, and drop the iced
+  `qr_code` feature.
+- Bump bip138 to 0.2.2.
+- Vendor bwk-backoff as a lianad module.
+- Bump the minimum Rust version of the GUI to 1.90.0.
+
+#### Packaging
+
+- Build the Linux binaries with Nix instead of Guix, with a Rust toolchain bootstrapped from
+  mrustc. They now link against glibc 2.31 instead of 2.33, which makes them run on Ubuntu 20.04
+  and Debian 11.
+- Distribute the Windows application as a `-setup.exe` installer instead of a bare `.exe`, built
+  reproducibly with NSIS, and codesign it with a detached Authenticode signature that anyone can
+  re-attach to the reproducible installer.
+
+### Fixes
+
+#### Liana GUI
+
+- Do not panic when displaying an imported PSBT with an output that has no address.
+- Do not redraft the spend on each label edit. With Liana Connect it froze the interface on every
+  keystroke and could exhaust the backend rate limit.
+- Keep the coin labels when clearing the spend form.
+- Export the displayed label, inherited ones included, in the transactions CSV, and escape the
+  double quotes of a label.
+- Start the embedded daemon when the RPC socket path is too long to be probed, which happened on
+  macOS with a long home directory path.
+
+#### Liana daemon
+
+- Deduplicate the mempool spenders on the bitcoind backend: the fee of a replacement was
+  over-incremented when the replaced transaction had several inputs.
+- Do not panic in `rbfpsbt` on a transaction with an output that has no address, such as an
+  `OP_RETURN`: a cancel ignores the output, a fee bump returns an error.
+
+#### Liana
+
+- Do not panic on a PSBT output advertising a hardened derivation index when looking for the
+  change outputs.
+
+#### Documentation
+
+- Describe the QR exchange with air-gapped signing devices in `doc/QR_EXCHANGE.md`.
+- Raise the minimum Ledger Bitcoin application version to 2.6.0 in the signing devices
+  documentation, and document the 2.2.10 exception for end-of-life devices.
+- Bump the Rust version of the build documentation to 1.90.0.
+- Remove the stale signet faucet link.
+
 ## 16.0
 
 This release brings internationalisation to liana-gui, enables taproot by default in the installer,
@@ -61,9 +177,6 @@ This means you won't be able to open with Liana v15 (or below) any wallet opened
 #### Packaging
 
 - Distribute the macOS application as a `.dmg` instead of a `.zip`.
-- Distribute the Windows application as a `-setup.exe` installer instead of a bare `.exe`, built
-  reproducibly with NSIS, and codesign it with a detached Authenticode signature that anyone can
-  re-attach to the reproducible installer.
 
 ### Fixes
 
