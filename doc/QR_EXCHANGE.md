@@ -56,6 +56,19 @@ ones it has read. The "QR code settings" section under the code holds:
 The settings are kept for every later exchange. Click the code to show it larger, for a device
 whose camera needs it; click it again to go back.
 
+## Recording a scan that fails
+
+When a scan does not complete, the pictures Liana receives help to find why. While scanning, open
+"QR code settings", check "Record the camera pictures" and choose where to save the file, then keep
+the camera on the device's codes for about 15 seconds. Liana saves a picture every 200 ms, up to 60,
+in a zip file with a `scan.txt` telling how long each one took to read and how many codes were read
+so far. The file is complete when the box unchecks itself, when you uncheck it, or when the scan
+ends.
+
+The option is off for each new scan. The pictures show what the device displays, so possibly the
+wallet's keys, addresses and transactions, and what is around the device. Look at them before
+sharing the file, and only send it to someone who is meant to see the whole wallet.
+
 ## Camera access
 
 On macOS, Liana asks for camera permission the first time an exchange needs it. On Linux, the user

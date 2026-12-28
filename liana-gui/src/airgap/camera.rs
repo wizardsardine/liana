@@ -1,6 +1,7 @@
 use std::{
     collections::VecDeque,
     hash::{Hash, Hasher},
+    path::PathBuf,
     pin::Pin,
     sync::{
         atomic::{AtomicBool, AtomicU8, Ordering},
@@ -24,6 +25,8 @@ use bwk_qr::{
 use iced::{futures::Stream, widget::image, Subscription};
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
+
+use crate::airgap::recorder::{Recorder, Recording, RecordingFile};
 
 const CAPTURE: Config = Config {
     min_fps: 24,
@@ -69,10 +72,15 @@ impl From<CaptureError> for CameraFailure {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CameraEvent {
-    Frame { side: u32, rgba: Vec<u8> },
+    Frame {
+        side: u32,
+        rgba: Vec<u8>,
+    },
     Progress(Progress),
     Payload(Vec<u8>),
     Failure(CameraFailure),
+    /// The file of the pictures recorded, or why it could not be written.
+    Recorded(Result<PathBuf, String>),
 }
 
 pub async fn request_camera_access() -> Result<Vec<CameraInfo>, CameraFailure> {
@@ -141,11 +149,12 @@ impl SharedFlip {
     }
 }
 
-/// A scan of `camera`. Only the camera identifies it, so a flip change keeps the scan
-/// running.
+/// A scan of `camera`. Only the camera identifies it, so a flip or recording change keeps
+/// the scan running.
 struct ScanTarget {
     camera: CameraId,
     flip: SharedFlip,
+    recording: RecordingFile,
 }
 
 impl Hash for ScanTarget {
@@ -157,6 +166,7 @@ impl Hash for ScanTarget {
 pub struct CameraScanner {
     camera: CameraId,
     flip: SharedFlip,
+    pub recording: Recording,
     pub frame: Option<image::Handle>,
     pub progress: Option<Progress>,
 }
@@ -166,6 +176,7 @@ impl CameraScanner {
         Self {
             camera: camera.id.clone(),
             flip: SharedFlip::new(flip),
+            recording: Recording::default(),
             frame: None,
             progress: None,
         }
@@ -176,6 +187,7 @@ impl CameraScanner {
             ScanTarget {
                 camera: self.camera.clone(),
                 flip: self.flip.clone(),
+                recording: self.recording.file().clone(),
             },
             scan,
         )
@@ -193,6 +205,7 @@ impl CameraScanner {
             CameraEvent::Progress(progress) => self.progress = Some(progress),
             CameraEvent::Payload(bytes) => return Some(Ok(bytes)),
             CameraEvent::Failure(failure) => return Some(Err(failure)),
+            CameraEvent::Recorded(saved) => self.recording.ended(saved),
         }
         None
     }
@@ -210,7 +223,9 @@ impl PendingEvents {
         match event {
             CameraEvent::Frame { side, rgba } => self.frame = Some((side, rgba)),
             CameraEvent::Progress(progress) => self.progress = Some(progress),
-            CameraEvent::Payload(_) | CameraEvent::Failure(_) => self.important.push_back(event),
+            CameraEvent::Payload(_) | CameraEvent::Failure(_) | CameraEvent::Recorded(_) => {
+                self.important.push_back(event)
+            }
         }
     }
 
@@ -248,9 +263,10 @@ fn scan(target: &ScanTarget) -> CameraListener {
     let (sender, listener) = camera_channel(stop.clone());
     let failure = sender.clone();
     let (camera, flip) = (target.camera.clone(), target.flip.clone());
+    let recording = target.recording.clone();
     if let Err(error) = thread::Builder::new()
         .name("liana-qr-camera".to_owned())
-        .spawn(move || run_camera(&camera, &flip, &stop, &sender))
+        .spawn(move || run_camera(&camera, &flip, &recording, &stop, &sender))
     {
         failure.send(CameraEvent::Failure(CameraFailure::Capture(
             error.to_string(),
@@ -311,7 +327,33 @@ impl Drop for CameraListener {
     }
 }
 
-fn run_camera(id: &CameraId, flip: &SharedFlip, stop: &AtomicBool, sender: &CameraSender) {
+/// The recorder of the file set, the one running or a new one, none when no file is set.
+fn follow_recording(
+    recorder: Option<Recorder>,
+    recording: &RecordingFile,
+    camera: &CameraId,
+    sender: &CameraSender,
+) -> Option<Recorder> {
+    let path = recording.get()?;
+    if recorder.is_some() {
+        return recorder;
+    }
+    let on_end = {
+        let sender = sender.clone();
+        move |saved| sender.send(CameraEvent::Recorded(saved))
+    };
+    Recorder::start(path, camera.to_string(), on_end)
+        .map_err(|error| sender.send(CameraEvent::Recorded(Err(error.to_string()))))
+        .ok()
+}
+
+fn run_camera(
+    id: &CameraId,
+    flip: &SharedFlip,
+    recording: &RecordingFile,
+    stop: &AtomicBool,
+    sender: &CameraSender,
+) {
     let camera = match Camera::start(id, CAPTURE) {
         Ok(camera) => camera,
         Err(error) => return sender.send(CameraEvent::Failure(error.into())),
@@ -320,7 +362,9 @@ fn run_camera(id: &CameraId, flip: &SharedFlip, stop: &AtomicBool, sender: &Came
     let started = Instant::now();
     let mut last_progress: Option<Progress> = None;
     let mut last_payload: Option<Vec<u8>> = None;
+    let mut recorder: Option<Recorder> = None;
     while !stop.load(Ordering::Acquire) {
+        recorder = follow_recording(recorder, recording, id, sender);
         if started.elapsed() > SCAN_TIMEOUT {
             sender.send(CameraEvent::Failure(CameraFailure::TimedOut));
             break;
@@ -337,7 +381,12 @@ fn run_camera(id: &CameraId, flip: &SharedFlip, stop: &AtomicBool, sender: &Came
             continue;
         };
         let grey = flip.get().apply(frame.grey());
-        match decoder.process(&grey) {
+        let decoding = Instant::now();
+        let decoded = decoder.process(&grey);
+        if let Some(recorder) = &mut recorder {
+            recorder.record(&grey, decoding.elapsed(), decoder.progress());
+        }
+        match decoded {
             Ok(decoded) => {
                 if let Some(payload) = decoded.and_then(bytes) {
                     if last_payload.as_ref() != Some(&payload) {

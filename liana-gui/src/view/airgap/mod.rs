@@ -24,7 +24,11 @@ use liana_ui::{
 };
 
 use crate::{
-    airgap::{camera::Flip, display::QrSettings},
+    airgap::{
+        camera::Flip,
+        display::QrSettings,
+        recorder::{Recording, RecordingState, MAX_PICTURES},
+    },
     app::state::airgap::{AirgapModal, Message, Phase},
     t,
 };
@@ -238,11 +242,15 @@ fn scanning_view<M: Clone + 'static>(
             .spacing(VSpacing::SM)
             .align_x(Alignment::Center)
     });
+    let recording = modal
+        .scanner
+        .as_ref()
+        .map(|scanner| recording_setting(&scanner.recording, to_message.clone()));
     let settings_toggle =
         settings_toggle(modal.settings_expanded, to_message(Message::ToggleSettings));
     let settings = modal
         .settings_expanded
-        .then(|| column![flips, cameras].spacing(VSpacing::M));
+        .then(|| column![flips, cameras, recording].spacing(VSpacing::M));
     column![
         b5_medium(t!("airgap-point-camera")),
         scanner,
@@ -254,6 +262,28 @@ fn scanning_view<M: Clone + 'static>(
     .align_x(Alignment::Center)
     .width(Length::Fill)
     .into()
+}
+
+fn recording_setting<M: Clone + 'static>(
+    recording: &Recording,
+    to_message: impl Fn(Message) -> M + Clone + 'static,
+) -> Element<'_, M> {
+    let toggle = checkbox::labelled_checkbox(
+        caption(t!("qr-record")),
+        recording.is_requested(),
+        move |record| to_message(Message::Record(record)),
+    );
+    let note = match recording.state() {
+        RecordingState::Off | RecordingState::ChoosingFile => t!("qr-record-note"),
+        RecordingState::On => t!("qr-record-on", max = MAX_PICTURES),
+        RecordingState::Saved(path) => {
+            t!("qr-record-saved", path = path.display().to_string())
+        }
+        RecordingState::Failed(error) => t!("qr-record-failed", error = error.as_str()),
+    };
+    column![toggle, caption(note).style(theme::text::secondary)]
+        .spacing(VSpacing::SM)
+        .into()
 }
 
 /// The button opening or closing the QR settings.

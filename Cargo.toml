@@ -100,6 +100,7 @@ fs2 = "0.4.3"
 open = "5.3"
 bip138 = { version = "=0.2.2", default-features = false, features = ["miniscript_12", "rand", "base64", "v0", "descriptor_backup"] }
 zip = { version = "0.6", default-features = false }
+png = "0.17"
 tar = { version = "0.4", default-features = false }
 flate2 = { version = "1.0", default-features = false }
 winresource = "0.1.24"

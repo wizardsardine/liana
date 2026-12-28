@@ -1672,6 +1672,17 @@ qr-flip-vertical => "Flip vertically"
 
 qr-frame-rate => "Speed"
 
+qr-record => "Record the camera pictures"
+
+qr-record-failed => "Could not save the pictures: {$error}"
+
+qr-record-note
+=> "Saves what the camera sees to a file you can send us when a scan fails. It can show the keys, addresses and transactions of your wallet, and what is around the device.";;
+
+qr-record-on => "Recording, up to {$max} pictures."
+
+qr-record-saved => "Pictures saved to {$path}"
+
 qr-settings => "QR code settings"
 
 receive-address-label-placeholder => "Enter an address label"

@@ -20,6 +20,7 @@ use crate::{
     },
     app::settings::global::GlobalSettings,
     dir::LianaDirectory,
+    export::get_path,
 };
 
 #[derive(Debug, Clone)]
@@ -30,6 +31,8 @@ pub enum Message {
     FrameRate(f32), // Frames per second.
     Brightness(qr::Brightness),
     Flip(Flip),
+    Record(bool),
+    RecordTo(Option<PathBuf>),
     SaveSettings,
     Next,
     Scan,
@@ -131,6 +134,12 @@ impl AirgapModal {
                 }
                 return self.save_settings();
             }
+            Message::Record(record) => return self.record(record),
+            Message::RecordTo(path) => {
+                if let Some(scanner) = &mut self.scanner {
+                    scanner.recording.start(path);
+                }
+            }
             Message::SaveSettings => return self.save_settings(),
             Message::Scan => self.start_scan(),
             Message::Cameras(cameras) => self.cameras = Some(cameras),
@@ -184,6 +193,22 @@ impl AirgapModal {
             }
             Err(failure) => self.give_up_on_camera_event(failure),
         }
+    }
+
+    fn record(&mut self, record: bool) -> Task<Message> {
+        let Some(scanner) = &mut self.scanner else {
+            return Task::none();
+        };
+        if !record {
+            scanner.recording.stop();
+            return Task::none();
+        }
+        scanner.recording.choose_file();
+        let date = chrono::Local::now().format("%Y-%m-%d-%H-%M-%S");
+        Task::perform(
+            get_path(format!("liana-qr-scan-{date}.zip"), true),
+            Message::RecordTo,
+        )
     }
 
     fn select_camera(&mut self, name: String) -> Task<Message> {

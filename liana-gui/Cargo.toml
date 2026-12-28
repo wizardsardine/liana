@@ -73,6 +73,10 @@ bip377 = { workspace = true }
 getrandom = { workspace = true }
 bwk-camera = { workspace = true }
 
+# Used to record the pictures of a QR scan
+png = { workspace = true }
+zip = { workspace = true, default-features = false }
+
 [target.'cfg(windows)'.dependencies]
 zip = { workspace = true, default-features = false, features = ["bzip2", "deflate"] }
 
