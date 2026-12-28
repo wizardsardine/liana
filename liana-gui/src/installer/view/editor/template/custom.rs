@@ -97,7 +97,7 @@ pub fn custom_template<'a>(
                         &key.name,
                         color::GREEN,
                         t!("installer-primary-key"),
-                        use_taproot.then(|| key.source.taproot_warning()).flatten(),
+                        key.source.compatibility_warning(use_taproot),
                         use_taproot.then(|| key.source.taproot_note()).flatten(),
                         prim_keys_fixed,
                     )
@@ -139,7 +139,7 @@ pub fn custom_template<'a>(
                                     &key.name,
                                     color::ORANGE,
                                     t!("installer-recovery-key"),
-                                    use_taproot.then(|| key.source.taproot_warning()).flatten(),
+                                    key.source.compatibility_warning(use_taproot),
                                     use_taproot.then(|| key.source.taproot_note()).flatten(),
                                     fixed,
                                 )
@@ -199,7 +199,7 @@ pub fn custom_template<'a>(
                             &key.name,
                             color::WHITE,
                             t!("installer-safety-net-key"),
-                            use_taproot.then(|| key.source.taproot_warning()).flatten(),
+                            key.source.compatibility_warning(use_taproot),
                             use_taproot.then(|| key.source.taproot_note()).flatten(),
                             fixed,
                         )

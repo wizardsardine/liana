@@ -1,8 +1,8 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use iced::{
-    widget::{qr_code, row, Space},
-    Length,
+    widget::{column, row, Space},
+    Alignment, Length,
 };
 
 use liana::miniscript::bitcoin::{
@@ -13,43 +13,55 @@ use liana::miniscript::bitcoin::{
 use liana_ui::{
     component::{
         button::btn_show_qr_section,
+        checkbox::{toggler_button, TogglerSize},
         form, label,
+        list::DeviceStatus,
         modal::{self, modal_no_devices_placeholder, optional_section},
         panels::receive,
-        text::text,
+        text::{new::caption, text},
     },
+    spacing::{HSpacing, VSpacing},
     widget::*,
 };
 
 use crate::{
     app::{
         error::Error,
-        view::{hw, warning::warn},
+        view::{
+            hw,
+            message::{AddressQrSource, LabelMessage, Message, NewAddressMessage},
+            warning::warn,
+        },
     },
+    device::Device,
     hw::HardwareWallet,
     t,
+    view::airgap,
 };
 
-use crate::app::view::message::{AddressQrSource, LabelMessage, Message, NewAddressMessage};
-
+#[allow(clippy::too_many_arguments)]
 pub fn verify_address_modal<'a>(
     warning: Option<&Error>,
     hws: &'a [HardwareWallet],
+    devices: Vec<&'a Device>,
+    keys_aliases: &'a HashMap<Fingerprint, String>,
     chosen_hws: &HashSet<Fingerprint>,
+    verified: &HashSet<Fingerprint>,
     address: &Address,
     derivation_index: ChildNumber,
     qr_section_open: bool,
 ) -> Element<'a, Message> {
-    let mut devices = Column::new().spacing(10);
-    if hws.is_empty() {
-        devices = devices.push(row![
+    let device_rows: Element<'a, Message> = if hws.is_empty() && devices.is_empty() {
+        row![
             Space::fill_width(),
             modal_no_devices_placeholder(),
             Space::fill_width()
-        ]);
+        ]
+        .into()
     } else {
+        let mut rows = Column::new().spacing(VSpacing::S);
         for (i, hw) in hws.iter().enumerate() {
-            devices = devices.push(hw::hw_list_view_verify_address(
+            rows = rows.push(hw::hw_list_view_verify_address(
                 i,
                 hw,
                 if let HardwareWallet::Supported { fingerprint, .. } = hw {
@@ -59,33 +71,50 @@ pub fn verify_address_modal<'a>(
                 },
             ));
         }
-    }
-    devices = devices.push(optional_section(
+        for device in devices {
+            let fingerprint = device.fingerprint;
+            let status = if verified.contains(&fingerprint) {
+                DeviceStatus::Selected
+            } else {
+                DeviceStatus::None
+            };
+            rows = rows.push(modal::airgapped_signer_entry(
+                Some(format!("#{fingerprint}")),
+                Some(device.label()),
+                keys_aliases.get(&fingerprint).or(device.alias.as_ref()),
+                status,
+                Some(Message::VerifyOnDevice(fingerprint)),
+            ));
+        }
+        rows.into()
+    };
+
+    let options = optional_section(
         qr_section_open,
         t!("common-other-options"),
         || Message::ShowQrOptSection(true),
         || Message::ShowQrOptSection(false),
-    ));
-    if qr_section_open {
-        devices = devices.push(btn_show_qr_section(
+    );
+    let show_qr = qr_section_open.then(|| {
+        btn_show_qr_section(
             Some(t!("receive-specter-diy-tooltip")),
             Some(Message::ShowAddressQrCode(AddressQrSource::WithIndex(
                 address.clone(),
                 derivation_index,
             ))),
-        ));
-    }
+        )
+    });
+    let entries = column![device_rows, options, show_qr].spacing(VSpacing::S);
 
-    let content = Column::new()
-        .push_maybe(warning.map(|w| warn(Some(w))))
-        .push(receive::modal::verify_address_modal(
-            address,
-            &derivation_index,
-            Message::Clipboard(address.to_string()),
-        ))
-        .push(text(t!("receive-select-device")).width(Length::Fill))
-        .push(devices)
-        .spacing(20)
+    let warning = warning.map(|w| warn(Some(w)));
+    let header = receive::modal::verify_address_modal(
+        address,
+        &derivation_index,
+        Message::Clipboard(address.to_string()),
+    );
+    let prompt = text(t!("receive-select-device")).width(Length::Fill);
+    let content = column![warning, header, prompt, entries]
+        .spacing(VSpacing::L)
         .width(Length::Fill);
     modal::modal_view(
         Some(t!("receive-verify-address")),
@@ -96,13 +125,51 @@ pub fn verify_address_modal<'a>(
     )
 }
 
-pub fn qr_modal<'a>(qr: &'a qr_code::Data, address: &'a str) -> Element<'a, Message> {
+/// Switches the check on a device between the Specter DIY address QR code and a BIP-0377
+/// request.
+pub fn address_qr_toggle<'a>(address_qr: bool) -> Element<'a, Message> {
+    let specter = caption(t!("receive-verify-specter-diy"));
+    let toggler = toggler_button(!address_qr, TogglerSize::Normal, |bip377| {
+        Message::ToggleAddressQr(!bip377)
+    });
+    let bip377 = caption(t!("receive-verify-bip377"));
+    let toggle = row![specter, toggler, bip377]
+        .spacing(HSpacing::M)
+        .align_y(Alignment::Center);
+    Container::new(toggle).center_x(Length::Fill).into()
+}
+
+/// The address QR code with its index, for the devices that read it.
+pub fn address_qr_check_modal<'a>(
+    uri: &str,
+    address: &'a str,
+    settings_expanded: bool,
+) -> Element<'a, Message> {
+    let qr = receive::modal::qr_display(uri, address);
+    let settings_toggle =
+        airgap::settings_toggle(settings_expanded, Message::ToggleAddressQrSettings);
+    let settings = settings_expanded.then(|| address_qr_toggle(true));
+    let content = column![qr, settings_toggle, settings]
+        .spacing(VSpacing::L)
+        .align_x(Alignment::Center)
+        .width(Length::Fill);
+    modal::modal_view(
+        Some(t!("airgap-verify-address-title")),
+        None,
+        Some(Message::CloseDeviceCheck),
+        modal::ModalWidth::XL,
+        content,
+    )
+}
+
+pub fn qr_modal<'a>(uri: &str, address: &'a str) -> Element<'a, Message> {
+    let content = receive::modal::qr_display(uri, address);
     modal::modal_view(
         Some(t!("common-address")),
         None,
         Some(Message::Close),
         modal::ModalWidth::L,
-        receive::modal::qr_display(qr, address),
+        content,
     )
 }
 

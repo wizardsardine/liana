@@ -14,7 +14,7 @@ use crate::{
         },
         state::State,
         view,
-        wallet::Wallet,
+        wallet::{Wallet, WalletChange},
     },
     daemon::Daemon,
     dir::LianaDirectory,
@@ -26,9 +26,7 @@ async fn update_price_setting(
     network: Network,
     wallet: Arc<Wallet>,
     new_price_setting: PriceSetting,
-) -> Result<Arc<Wallet>, Error> {
-    let mut wallet = wallet.as_ref().clone();
-    wallet = wallet.with_fiat_price_setting(Some(new_price_setting.clone()));
+) -> Result<WalletChange, Error> {
     let network_dir = data_dir.network_directory(network);
     let wallet_id = wallet.id();
     update_settings_file(&network_dir, |mut settings: LianaSettings| {
@@ -37,12 +35,12 @@ async fn update_price_setting(
             .iter_mut()
             .find(|w| w.wallet_id() == wallet_id)
         {
-            wallet_setting.fiat_price = Some(new_price_setting);
+            wallet_setting.fiat_price = Some(new_price_setting.clone());
         }
         settings
     })
     .await?;
-    Ok(Arc::new(wallet))
+    Ok(WalletChange::FiatPriceSetting(new_price_setting))
 }
 
 // Returns the wallet's fiat `PriceSetting` or the default value if not set.
@@ -132,6 +130,10 @@ impl State for GeneralSettingsState {
                 }
                 Task::none()
             }
+            Message::DevicesRecorded(wallet) => {
+                self.wallet = wallet;
+                Task::none()
+            }
             Message::Fiat(FiatMessage::SaveChanges) => {
                 if self.error.is_none()
                     && Some(&self.new_price_setting) != self.wallet.fiat_price_setting.as_ref()
@@ -149,7 +151,7 @@ impl State for GeneralSettingsState {
                         async move {
                             update_price_setting(datadir_path, network, wallet, price_setting).await
                         },
-                        Message::WalletUpdated,
+                        Message::WalletChanged,
                     );
                 }
                 Task::none()

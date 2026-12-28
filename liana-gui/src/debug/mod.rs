@@ -36,6 +36,7 @@ pub mod buttons;
 pub mod entries;
 pub mod pill_styles;
 pub mod pills;
+pub mod qr;
 pub mod texts;
 
 pub const DESIGN_SYSTEM: DebugStack = DebugStack {
@@ -70,6 +71,8 @@ pub const DESIGN_SYSTEM: DebugStack = DebugStack {
         &entries::ENTRY_DEVICES_2,
         &entries::ENTRY_MODAL_1,
         &entries::ENTRY_MODAL_2,
+        &entries::ENTRY_MODAL_3,
+        &qr::ENTRY,
         &texts::ENTRY_LEGACY,
         &texts::ENTRY_NEW,
         &texts::ENTRY_THEMES,

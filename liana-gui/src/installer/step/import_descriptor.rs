@@ -28,7 +28,10 @@ impl ImportDescriptorModal {
                 Subscription::none()
             }
         } else if let ImportDescriptorModal::Decrypt(modal) = &self {
-            let mut batch = vec![hws.refresh().map(installer::Message::HardwareWallets)];
+            let mut batch = vec![
+                hws.refresh().map(installer::Message::HardwareWallets),
+                modal.subscription(),
+            ];
             if let Some(import_modal) = modal.modal.as_ref() {
                 if let Some(sub) = import_modal.subscription() {
                     batch.push(sub.map(|p| {
@@ -91,13 +94,15 @@ impl ImportDescriptorModal {
                         | Decrypt::PasteMnemonic
                         | Decrypt::SelectMnemonic
                         | Decrypt::SelectImportXpub
+                        | Decrypt::SelectScanXpub
+                        | Decrypt::Airgap(_)
                         | Decrypt::None
                         | Decrypt::CloseModal
                         | Decrypt::MnemonicAck(_)
                         | Decrypt::ShowOptions(_)
                         | Decrypt::TryOtherPaths(_)
                         | Decrypt::SkipOtherPaths(_) => return modal.update(msg),
-                        Decrypt::Backup(_) | Decrypt::Close => {}
+                        Decrypt::Backup(_) | Decrypt::Descriptor(_) | Decrypt::Close => {}
                     }
                 }
             }

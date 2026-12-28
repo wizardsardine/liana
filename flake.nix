@@ -54,6 +54,8 @@
         # Common build inputs for all shells
         commonBuildInputs = with pkgs; [
           expat
+          clang
+          libclang
           fontconfig
           freetype
           freetype.dev
@@ -70,6 +72,9 @@
 
         # Minimal shell without Rust toolchain
         minimalShell = pkgs.mkShell rec {
+          # `bindgenHook` exports LIBCLANG_PATH and BINDGEN_EXTRA_CLANG_ARGS, needed by the
+          # `bindgen` build scripts of some dependencies (for instance `v4l2-sys-mit`).
+          nativeBuildInputs = [ pkgs.rustPlatform.bindgenHook ];
           buildInputs = commonBuildInputs;
 
           LD_LIBRARY_PATH =
@@ -78,6 +83,7 @@
 
         # Full development shell with Rust toolchain
         devShell = pkgs.mkShell rec {
+          nativeBuildInputs = [ pkgs.rustPlatform.bindgenHook ];
           buildInputs = commonBuildInputs ++ [ toolchain ];
 
           LD_LIBRARY_PATH =

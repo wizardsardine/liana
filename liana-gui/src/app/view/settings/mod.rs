@@ -1,5 +1,6 @@
 pub mod about;
 pub mod backend;
+pub mod devices;
 pub mod general;
 pub mod import_export;
 pub mod node;
@@ -45,6 +46,11 @@ pub fn list(cache: &Cache, is_remote_backend: bool) -> Element<'_, Message> {
         Message::Settings(SettingsMessage::EditWalletSettings),
     );
 
+    let devices = settings_section(
+        SectionKind::Devices,
+        Message::Settings(SettingsMessage::DevicesSection),
+    );
+
     let import_export = settings_section(
         SectionKind::ImportExport,
         Message::Settings(SettingsMessage::ImportExportSection),
@@ -62,6 +68,7 @@ pub fn list(cache: &Cache, is_remote_backend: bool) -> Element<'_, Message> {
         general,
         backend,
         wallet,
+        devices,
         import_export,
         about
     ];
