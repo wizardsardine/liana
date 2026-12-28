@@ -424,20 +424,18 @@ fn bytes(decoded: Decoded) -> Option<Vec<u8>> {
 }
 
 fn preview(grey: &Image) -> (u32, Vec<u8>) {
-    let side = grey.side();
-    let step = side.div_ceil(PREVIEW_MAX_SIDE).max(1);
-    let preview_side = side.div_ceil(step);
-    let mut rgba = Vec::with_capacity((preview_side as usize).pow(2) * 4);
-    for preview_y in 0..preview_side {
-        let source_y = (preview_y * step).min(side - 1);
-        for preview_x in 0..preview_side {
-            let source_x = side - 1 - (preview_x * step).min(side - 1);
-            let value = grey.pixel(source_x, source_y);
+    let factor = grey.side().div_ceil(PREVIEW_MAX_SIDE).max(1);
+    let shrunk = grey.shrink(factor);
+    let side = shrunk.side();
+    let mut rgba = Vec::with_capacity((side as usize).pow(2) * 4);
+    for y in 0..side {
+        for x in (0..side).rev() {
+            let value = shrunk.pixel(x, y);
             rgba.extend_from_slice(&[value, value, value, 255]);
         }
     }
-    draw_scan_guide(preview_side, &mut rgba);
-    (preview_side, rgba)
+    draw_scan_guide(side, &mut rgba);
+    (side, rgba)
 }
 
 fn draw_scan_guide(side: u32, rgba: &mut [u8]) {
@@ -548,15 +546,20 @@ mod tests {
     }
 
     #[test]
-    fn the_preview_is_mirrored_and_bounded() {
+    fn the_preview_is_mirrored_averaged_and_bounded() {
         let grey = Image::from_fn(4, |x, y| (y * 4 + x) as u8);
         let (side, rgba) = preview(&grey);
         assert_eq!(side, 4);
         assert_eq!(rgba.len(), 4 * 4 * 4);
         assert_eq!(&rgba[..4], &[3, 3, 3, 255]);
 
-        let (side, _) = preview(&Image::from_fn(1080, |_, _| 0));
+        // one white column in three: every preview pixel is the mean of its block
+        let (side, rgba) = preview(&Image::from_fn(
+            1080,
+            |x, _| if x % 3 == 0 { 255 } else { 0 },
+        ));
         assert!(side <= PREVIEW_MAX_SIDE);
+        assert_eq!(&rgba[..4], &[85, 85, 85, 255]);
     }
 
     #[test]
