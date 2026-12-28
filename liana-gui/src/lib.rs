@@ -25,6 +25,11 @@ pub mod utils;
 pub mod view;
 pub mod window;
 
+pub const CHANGELOG: &str = include_str!("../../CHANGELOG.md");
+
+/// Where the links of the changelogs relative to the repository root lead.
+pub const REPOSITORY_URL: &str = "https://github.com/wizardsardine/liana/blob/master/";
+
 pub const VERSION: &str = concat!(
     env!("CARGO_PKG_VERSION_MAJOR"),
     ".",

@@ -579,6 +579,7 @@ pub mod global {
     use fs2::FileExt;
     use liana_i18n::SupportedLocale;
     use serde::{Deserialize, Serialize};
+    use std::collections::BTreeMap;
     use std::fs::OpenOptions;
     use std::io::{Read, Seek, SeekFrom, Write};
     use std::path::PathBuf;
@@ -601,6 +602,10 @@ pub mod global {
         pub airgap_display: Option<QrSettings>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub airgap_camera: Option<String>,
+        /// The version which ran last, by application name: the applications sharing this
+        /// file do not share their version numbers.
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        pub versions: BTreeMap<String, String>,
     }
 
     impl GlobalSettings {
@@ -664,6 +669,21 @@ pub mod global {
         pub fn update_airgap_camera(path: &PathBuf, camera: &str) -> Result<(), String> {
             Self::update(path, |s| s.airgap_camera = Some(camera.to_owned()), true)
         }
+        /// Record the version the application is running and return the one which was
+        /// recorded before.
+        pub fn update_version(
+            path: &PathBuf,
+            app_name: &str,
+            version: &str,
+        ) -> Result<Option<String>, String> {
+            let mut previous = None;
+            Self::update(
+                path,
+                |s| previous = s.versions.insert(app_name.to_string(), version.to_string()),
+                true,
+            )?;
+            Ok(previous)
+        }
 
         pub fn load_bitbox_settings(path: &PathBuf) -> Result<Option<BitboxSettings>, String> {
             let mut ret = None;
@@ -720,6 +740,7 @@ pub mod global {
                 && global_settings.locale.is_none()
                 && global_settings.airgap_display.is_none()
                 && global_settings.airgap_camera.is_none()
+                && global_settings.versions.is_empty()
             {
                 write = false;
             }

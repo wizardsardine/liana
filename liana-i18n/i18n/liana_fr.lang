@@ -757,6 +757,10 @@ business-xpub-replace-existing-help
 
 business-your-keys => "Your keys" => "Vos clés"
 
+changelog-title
+=> "What's new in {$app} {$version}"
+=> "Nouveautés de {$app} {$version}";;
+
 coins-address-label => "Address label:" => "Étiquette de l'adresse :"
 
 coins-block-height => "Block height:" => "Hauteur de bloc :"
@@ -1947,6 +1951,8 @@ launcher-delete-warning-irreversible
 => "WARNING: This cannot be undone."
 => "AVERTISSEMENT : cette action est irréversible.";;
 
+launcher-docs => "Docs" => "Documentation"
+
 launcher-read-daemon-config-failed
 => "Failed to read daemon configuration file in the directory: {$path}"
 => "Échec de la lecture du fichier de configuration du daemon dans le répertoire : {$path}";;
@@ -2688,6 +2694,8 @@ spend-tx-label => "Transaction label" => "Étiquette de la transaction"
 spend-warning-recovery-own-address
 => "Recovery address belongs to the same wallet. If you can no longer spend with the primary path, use an address from a different wallet instead."
 => "L'adresse de récupération appartient au même portefeuille. Si vous ne pouvez plus dépenser avec le chemin primaire, utilisez plutôt une adresse d'un autre portefeuille.";;
+
+tab-changelog => "Release notes" => "Notes de version"
 
 tab-installer => "Installer" => "Installation"
 

@@ -11,6 +11,7 @@ pub mod installer;
 pub mod label;
 pub mod list;
 pub mod loading;
+pub mod markdown;
 pub mod modal;
 pub mod notification;
 pub mod panels;

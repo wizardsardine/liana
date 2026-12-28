@@ -17,6 +17,7 @@ use liana_ui::widget::{Column, Container, Element};
 
 mod bitcoind_upgrade;
 mod cache;
+pub mod changelog;
 pub mod pane;
 pub mod tab;
 
@@ -176,7 +177,17 @@ where
             window::oldest().map(Message::Window),
             Task::perform(ctrl_c(), |_| Message::CtrlC),
         ];
-        let (pane, cmd) = pane::Pane::<I, S, M>::new(&config);
+        let (mut pane, cmd) = pane::Pane::<I, S, M>::new(&config);
+        if let Some(changelog) = config.changelog.and_then(|changelog| {
+            changelog::Changelog::on_start(
+                &config.liana_directory,
+                &config.app_name,
+                version,
+                changelog,
+            )
+        }) {
+            pane.open_changelog(changelog);
+        }
         let (panes, focused_pane) = pane_grid::State::new(pane);
         cmds.push(cmd.map(move |msg| Message::Pane(focused_pane, msg)));
         let window_config =
@@ -459,6 +470,20 @@ where
                 Task::none()
             }
             // In case of wallet deletion, remove any tab where the wallet id is currently running.
+            Message::Pane(p, pane::Message::Tab(_, tab::Message::Launch(msg)))
+                if matches!(
+                    msg.as_ref(),
+                    launcher::Message::View(launcher::ViewMessage::OpenChangelog)
+                ) =>
+            {
+                let changelog = self.config.changelog.and_then(|changelog| {
+                    changelog::Changelog::new(&self.config.app_name, self.version, changelog)
+                });
+                if let (Some(pane), Some(changelog)) = (self.panes.get_mut(p), changelog) {
+                    pane.open_changelog(changelog);
+                }
+                Task::none()
+            }
             Message::Pane(p, pane::Message::Tab(t, tab::Message::Launch(msg))) => {
                 let mut tasks = Vec::new();
                 if let launcher::Message::View(launcher::ViewMessage::DeleteWallet(
@@ -861,6 +886,7 @@ pub struct Config {
     pub liana_directory: LianaDirectory,
     network: Option<bitcoin::Network>,
     app_name: String,
+    changelog: Option<changelog::Source>,
 }
 
 impl Config {
@@ -873,6 +899,14 @@ impl Config {
             liana_directory,
             network,
             app_name,
+            changelog: None,
         }
+    }
+
+    /// Show the release notes of the running version, taken from this changelog, the first
+    /// time this version is opened.
+    pub fn with_changelog(mut self, changelog: changelog::Source) -> Self {
+        self.changelog = Some(changelog);
+        self
     }
 }

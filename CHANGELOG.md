@@ -44,6 +44,7 @@ This means you won't be able to open with Liana v15 (or below) any wallet opened
 - Display the recovery warnings, including the new one raised when the recovery transaction sends
   to an address of the same wallet.
 - Sanity check the network on descriptor and backup import.
+- Show the release notes in a new tab the first time a new version is opened.
 
 #### Liana daemon
 

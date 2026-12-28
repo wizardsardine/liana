@@ -13,11 +13,11 @@ use liana_gui::{
     app::settings::global::GlobalSettings,
     args::{args_to_config, parse_args},
     dir::LianaDirectory,
-    gui::LianaGUI,
+    gui::{changelog, LianaGUI},
     logger::parse_log_level,
     node::bitcoind::delete_all_bitcoind_locks_for_process,
     window::{create_app_settings, create_window_settings, load_initial_size},
-    VERSION,
+    CHANGELOG, REPOSITORY_URL, VERSION,
 };
 use liana_i18n as i18n;
 
@@ -36,7 +36,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         None,
     )?;
 
-    let config = args_to_config(&args, None, "Liana".into())?;
+    let config = args_to_config(&args, None, "Liana".into())?.with_changelog(changelog::Source {
+        text: CHANGELOG,
+        base_url: REPOSITORY_URL,
+    });
     let log_level = parse_log_level()?;
     i18n::init(GlobalSettings::load_locale(&GlobalSettings::path(
         &config.liana_directory,
