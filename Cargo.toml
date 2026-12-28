@@ -79,10 +79,10 @@ fern = "0.6"
 bip329 = { git = "https://github.com/wizardsardine/bip329", rev = "77c9d91" }
 async-trait = "0.1"
 async-hwi = { version = "0.0.35", default-features = false, features = ["ledger", "specter", "coldcard", "bitbox", "jade", "service", "rustls-no-provider" ] }
-bwk-qr = { git = "https://github.com/bwk-bitcoin/bwk", rev = "33a1647df816f688afc5958d2984c62686b53539", default-features = false, features = ["gen", "scan", "serde"] }
-bwk-bbqr = { git = "https://github.com/bwk-bitcoin/bwk", rev = "33a1647df816f688afc5958d2984c62686b53539" }
-bip377 = { git = "https://github.com/pythcoiner/bip377", rev = "67941ba1afbef939ec5214746d3a72f6d50b10e6", default-features = false, features = ["bitcoin_latest", "coordinator", "serde"] }
-bwk-camera = { git = "https://github.com/bwk-bitcoin/bwk", rev = "33a1647df816f688afc5958d2984c62686b53539", default-features = false }
+bwk-qr = { version = "0.1.0", default-features = false, features = ["gen", "scan", "serde"] }
+bwk-bbqr = "0.1.0"
+bip377 = { version = "0.0.1", default-features = false, features = ["bitcoin_latest", "coordinator", "serde"] }
+bwk-camera = { version = "0.1.0", default-features = false }
 hex = "0.4.3"
 email_address = "0.2.7"
 tokio = "1.21.0"

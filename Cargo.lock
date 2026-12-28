@@ -619,7 +619,8 @@ dependencies = [
 [[package]]
 name = "bip377"
 version = "0.0.1"
-source = "git+https://github.com/pythcoiner/bip377?rev=67941ba1afbef939ec5214746d3a72f6d50b10e6#67941ba1afbef939ec5214746d3a72f6d50b10e6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6031143be1f04431f3030fb26de54d8fa1c91ef9cb00dd57894f66bd76d84c33"
 dependencies = [
  "bip377-ll",
  "bitcoin",
@@ -630,7 +631,8 @@ dependencies = [
 [[package]]
 name = "bip377-ll"
 version = "0.0.1"
-source = "git+https://github.com/pythcoiner/bip377?rev=67941ba1afbef939ec5214746d3a72f6d50b10e6#67941ba1afbef939ec5214746d3a72f6d50b10e6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1f71daebd715c7f967d41b4ccd893d6c635bea61fe3bd4c841c5f4d4593829c7"
 dependencies = [
  "serde",
 ]
@@ -902,8 +904,9 @@ dependencies = [
 
 [[package]]
 name = "bwk-address"
-version = "0.0.1"
-source = "git+https://github.com/bwk-bitcoin/bwk.git?rev=9d5c170fa5763adebb3859acf4adf72678b52828#9d5c170fa5763adebb3859acf4adf72678b52828"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc39aa1a5c40fdd75b1f63ac0e44e6cf69856e3643805243a9cce8f1a3b9b7e2"
 dependencies = [
  "bech32",
  "bitcoin",
@@ -912,7 +915,8 @@ dependencies = [
 [[package]]
 name = "bwk-bbqr"
 version = "0.1.0"
-source = "git+https://github.com/bwk-bitcoin/bwk?rev=33a1647df816f688afc5958d2984c62686b53539#33a1647df816f688afc5958d2984c62686b53539"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e2bbc00335f0d8120b0432d373f3117681b5c8577754e6b334e1e99d0c852404"
 dependencies = [
  "bwk-deflate",
  "bwk-error",
@@ -920,8 +924,9 @@ dependencies = [
 
 [[package]]
 name = "bwk-camera"
-version = "0.0.1"
-source = "git+https://github.com/bwk-bitcoin/bwk?rev=33a1647df816f688afc5958d2984c62686b53539#33a1647df816f688afc5958d2984c62686b53539"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "91dcebbb18f27cd215c4dccc90acabcda20f79698f23f35f215cdacbe2aea800"
 dependencies = [
  "bwk-error",
  "bwk-qr",
@@ -937,7 +942,8 @@ dependencies = [
 [[package]]
 name = "bwk-deflate"
 version = "0.1.0"
-source = "git+https://github.com/bwk-bitcoin/bwk?rev=33a1647df816f688afc5958d2984c62686b53539#33a1647df816f688afc5958d2984c62686b53539"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "149f047f3b93ee8fd4f5e660687fa8e31eb705bbd4c90fa84c6e08950fc72205"
 dependencies = [
  "bwk-error",
 ]
@@ -945,7 +951,8 @@ dependencies = [
 [[package]]
 name = "bwk-error"
 version = "0.1.0"
-source = "git+https://github.com/bwk-bitcoin/bwk?rev=33a1647df816f688afc5958d2984c62686b53539#33a1647df816f688afc5958d2984c62686b53539"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9731e751830e94976bf86617b4daa4f33463d433e4a4ab83f975365e52479acb"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -954,8 +961,9 @@ dependencies = [
 
 [[package]]
 name = "bwk-qr"
-version = "0.0.1"
-source = "git+https://github.com/bwk-bitcoin/bwk?rev=33a1647df816f688afc5958d2984c62686b53539#33a1647df816f688afc5958d2984c62686b53539"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "89b002a9d963698adb3961dfec55a224c501d69e577b08ad6042a02b00fd2af4"
 dependencies = [
  "bwk-bbqr",
  "bwk-error",
