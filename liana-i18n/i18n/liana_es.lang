@@ -1967,9 +1967,11 @@ network-wallet => "{$network} WALLET" => "BILLETERA {$network}"
 
 node-third-party-warning-body
 => "A third-party node can show you incorrect balances and transactions."
-=> NONE;;
+=> "Un nodo de terceros puede mostrarte saldos y transacciones incorrectos.";;
 
-node-third-party-warning-title => "Only connect to a node you control." => NONE
+node-third-party-warning-title
+=> "Only connect to a node you control."
+=> "Conéctate solo a un nodo que controles.";;
 
 pill-active => "Active" => "Activa"
 
@@ -2251,7 +2253,7 @@ settings-alias-too-long
 
 settings-backup-encrypted-descriptor-tooltip
 => "An encrypted descriptor file (.bip138). Keep copies in as many private places as you can. To decrypt it, you need one of your signing devices or extended public keys."
-=> NONE;; # "Un archivo de descriptor cifrado (.bip138) que puedes guardar en cualquier sitio. Para descifrarlo necesitas uno de tus dispositivos de firma o una de tus claves públicas extendidas."
+=> "Un archivo de descriptor cifrado (.bip138). Guarda copias en tantos lugares privados como puedas. Para descifrarlo necesitas uno de tus dispositivos de firma o una de tus claves públicas extendidas.";;
 
 settings-block-height => "Block height:" => "Altura de bloque:"
 
@@ -2593,11 +2595,11 @@ transactions-rbf-descendants-some
 
 transactions-rbf-disabled-body
 => "Its signatures don't match your coins, so the node you are connected to may be providing false data. Connect to a different node, ideally your own, in Settings > Node and check your payment."
-=> NONE;;
+=> "Sus firmas no corresponden a tus monedas, por lo que el nodo al que estás conectado puede estar proporcionando datos falsos. Conéctate a otro nodo, idealmente el tuyo, en Ajustes > Nodo y comprueba tu pago.";;
 
 transactions-rbf-disabled-title
 => "This transaction can't be bumped or cancelled."
-=> NONE;;
+=> "No se puede subir la comisión de esta transacción ni cancelarla.";;
 
 transactions-rbf-feerate-warning
 => "Feerate must be greater than previous value and less than or equal to 1000 sats/vbyte"
