@@ -26,7 +26,7 @@ MAX_DERIV = 2**31 - 1
 def test_getinfo(lianad):
     res = lianad.rpc.getinfo()
     assert "timestamp" in res.keys()
-    assert res["version"] == "16.0-dev"
+    assert res["version"] == "17.0-dev"
     assert res["network"] == "regtest"
     # The poll timestamp is recorded after the tip.
     wait_for(
