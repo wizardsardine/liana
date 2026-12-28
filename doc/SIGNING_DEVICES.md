@@ -17,8 +17,8 @@ For use in Taproot descriptors you should use version 1.9.0 or higher.
 
 ## [Ledger](https://github.com/LedgerHQ/app-bitcoin-new)
 
-The Bitcoin application is supported for use in P2WSH descriptors starting with version 2.1.0. It is
-supported for use in Taproot descriptors starting with version 2.2.1.
+The Bitcoin application is supported for use in P2WSH and Taproot descriptors starting with version
+2.6.0.
 
 ## [BitBox02](https://github.com/digitalbitbox/bitbox02-firmware)
 
