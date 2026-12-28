@@ -901,6 +901,9 @@ hw-descriptor-not-registered
 hw-display-address-unavailable
 => "Liana cannot request the device to display the address. \n Verify it with the QR code in the options below.";;
 
+hw-ledger-end-of-life
+=> "This Ledger is end of life and no longer receives updates. Consider replacing it.";;
+
 hw-no-segwit-miniscript => "This device doesn't support miniscript."
 
 hw-no-taproot-miniscript

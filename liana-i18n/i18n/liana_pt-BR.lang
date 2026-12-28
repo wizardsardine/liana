@@ -1173,6 +1173,10 @@ hw-display-address-unavailable
 => "Liana cannot request the device to display the address. \n Verify it with the QR code in the options below."
 => "A Liana não consegue pedir ao dispositivo para mostrar o endereço. \n Verifique-o com o código QR nas opções abaixo.";;
 
+hw-ledger-end-of-life
+=> "This Ledger is end of life and no longer receives updates. Consider replacing it."
+=> NONE;;
+
 hw-no-segwit-miniscript
 => "This device doesn't support miniscript."
 => "Este dispositivo não suporta miniscript.";;
