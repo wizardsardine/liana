@@ -912,7 +912,7 @@ dependencies = [
 [[package]]
 name = "bwk-bbqr"
 version = "0.1.0"
-source = "git+https://github.com/bwk-bitcoin/bwk?rev=bfa87e389594b5ac7faa32ba20748665cb244f82#bfa87e389594b5ac7faa32ba20748665cb244f82"
+source = "git+https://github.com/bwk-bitcoin/bwk?rev=33a1647df816f688afc5958d2984c62686b53539#33a1647df816f688afc5958d2984c62686b53539"
 dependencies = [
  "bwk-deflate",
  "bwk-error",
@@ -921,7 +921,7 @@ dependencies = [
 [[package]]
 name = "bwk-camera"
 version = "0.0.1"
-source = "git+https://github.com/bwk-bitcoin/bwk?rev=bfa87e389594b5ac7faa32ba20748665cb244f82#bfa87e389594b5ac7faa32ba20748665cb244f82"
+source = "git+https://github.com/bwk-bitcoin/bwk?rev=33a1647df816f688afc5958d2984c62686b53539#33a1647df816f688afc5958d2984c62686b53539"
 dependencies = [
  "bwk-error",
  "bwk-qr",
@@ -937,7 +937,7 @@ dependencies = [
 [[package]]
 name = "bwk-deflate"
 version = "0.1.0"
-source = "git+https://github.com/bwk-bitcoin/bwk?rev=bfa87e389594b5ac7faa32ba20748665cb244f82#bfa87e389594b5ac7faa32ba20748665cb244f82"
+source = "git+https://github.com/bwk-bitcoin/bwk?rev=33a1647df816f688afc5958d2984c62686b53539#33a1647df816f688afc5958d2984c62686b53539"
 dependencies = [
  "bwk-error",
 ]
@@ -945,7 +945,7 @@ dependencies = [
 [[package]]
 name = "bwk-error"
 version = "0.1.0"
-source = "git+https://github.com/bwk-bitcoin/bwk?rev=bfa87e389594b5ac7faa32ba20748665cb244f82#bfa87e389594b5ac7faa32ba20748665cb244f82"
+source = "git+https://github.com/bwk-bitcoin/bwk?rev=33a1647df816f688afc5958d2984c62686b53539#33a1647df816f688afc5958d2984c62686b53539"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -955,7 +955,7 @@ dependencies = [
 [[package]]
 name = "bwk-qr"
 version = "0.0.1"
-source = "git+https://github.com/bwk-bitcoin/bwk?rev=bfa87e389594b5ac7faa32ba20748665cb244f82#bfa87e389594b5ac7faa32ba20748665cb244f82"
+source = "git+https://github.com/bwk-bitcoin/bwk?rev=33a1647df816f688afc5958d2984c62686b53539#33a1647df816f688afc5958d2984c62686b53539"
 dependencies = [
  "bwk-bbqr",
  "bwk-error",
