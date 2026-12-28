@@ -20,6 +20,10 @@ For use in Taproot descriptors you should use version 1.9.0 or higher.
 The Bitcoin application is supported for use in P2WSH and Taproot descriptors starting with version
 2.6.0.
 
+Version 2.2.10 is also accepted: it is the last version available on end-of-life Ledger devices,
+which no longer receive updates. Liana warns before signing with such a device and you should plan
+to replace it. Any other version older than 2.6.0 is refused.
+
 ## [BitBox02](https://github.com/digitalbitbox/bitbox02-firmware)
 
 Version 9.15.0 of the firmware is supported for use in P2WSH descriptors.

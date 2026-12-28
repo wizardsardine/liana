@@ -47,7 +47,7 @@ use crate::{
     device::{self, Device},
     hw::HardwareWallet,
     t,
-    view::hw::{device_list_entry, HwRowMode},
+    view::hw::{device_list_entry, end_of_life_ledger_notice, HwRowMode},
 };
 
 /// Indent of the conflicting transactions listed under the broadcast warning.
@@ -483,7 +483,12 @@ pub fn sign_action<'a>(
         })));
     }
 
+    let end_of_life_ledger = end_of_life_ledger_notice(
+        hws,
+        Message::OpenUrl(crate::help::LEDGER_DOCS_URL.to_string()),
+    );
     let signers = Column::from_vec(signers)
+        .push(end_of_life_ledger)
         .align_x(Alignment::Center)
         .spacing(VSpacing::S)
         .width(Length::Fill);
