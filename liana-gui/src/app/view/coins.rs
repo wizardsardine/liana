@@ -1,16 +1,20 @@
 use std::collections::HashMap;
 
-use iced::{widget::column, Alignment, Length};
+use iced::{
+    widget::{column, row, Space},
+    Alignment,
+};
 
 use liana_ui::{
     component::{
+        button::btn_hide_amounts_with_tooltip,
         form,
         label::{display_label, LABEL_DISPLAY_MAX_CHARS},
         panels::coins,
         text::new,
     },
-    spacing::VSpacing,
-    widget::{Column, Container, Element},
+    spacing::{HSpacing, VSpacing},
+    widget::{Column, Element, SpaceExt},
 };
 
 use crate::{
@@ -34,7 +38,13 @@ pub fn coins_view<'a>(
     labels: &'a HashMap<String, String>,
     labels_editing: &'a HashMap<String, form::Value<String>>,
 ) -> Element<'a, Message> {
-    let title = Container::new(new::d2(Menu::Coins.title())).width(Length::Fill);
+    let header = row![
+        new::d2(Menu::Coins.title()),
+        btn_hide_amounts_with_tooltip(cache.hide_amounts, Message::ToggleHideAmounts),
+        Space::fill_width(),
+    ]
+    .align_y(Alignment::Center)
+    .spacing(HSpacing::M);
 
     let list =
         coins
@@ -49,15 +59,17 @@ pub fn coins_view<'a>(
                     selected.contains(&i),
                     labels,
                     labels_editing,
+                    cache.hide_amounts,
                 ))
             });
 
-    column![title, list]
+    column![header, list]
         .align_x(Alignment::Center)
         .spacing(VSpacing::XL)
         .into()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn coin_list_view<'a>(
     coin: &'a Coin,
     timelock: u16,
@@ -66,6 +78,7 @@ fn coin_list_view<'a>(
     expanded: bool,
     labels: &'a HashMap<String, String>,
     labels_editing: &'a HashMap<String, form::Value<String>>,
+    hide_amounts: bool,
 ) -> Element<'a, Message> {
     let outpoint = coin.outpoint.to_string();
     let address = coin.address.to_string();
@@ -109,6 +122,7 @@ fn coin_list_view<'a>(
         Message::Menu(Menu::RefreshCoins(vec![coin.outpoint])),
         expanded,
         Message::Select(index),
+        hide_amounts,
     )
 }
 

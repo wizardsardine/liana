@@ -12,11 +12,13 @@ use liana_i18n::t;
 use crate::{
     component::{
         amount::{
-            amount_with_fiat, amount_with_font, amount_with_font_blink, AmountSize, FiatAmount,
+            amount_with_fiat, amount_with_font, amount_with_font_blink, hidden_amount_with_fiat,
+            hidden_amount_with_font, hidden_amount_with_font_blink, AmountSize, Currency,
+            FiatAmount,
         },
         button::{
-            btn_buy, btn_dismiss, btn_go_to_rescan, btn_reset_timelock, btn_secondary, btn_sell,
-            BtnWidth,
+            btn_buy, btn_dismiss, btn_go_to_rescan, btn_hide_amounts_with_tooltip,
+            btn_reset_timelock, btn_secondary, btn_sell, BtnWidth,
         },
         card::{self, warning},
         spinner,
@@ -28,7 +30,7 @@ use crate::{
     icon,
     spacing::{HSpacing, VSpacing},
     theme,
-    widget::{Container, Element, SpaceExt},
+    widget::{Button, Container, Element, SpaceExt},
 };
 
 /// Which import brought an existing wallet in.
@@ -151,6 +153,47 @@ pub fn balance<'a, M: Clone + 'a, F: Fn(Amount) -> FiatAmount>(
     } else {
         amount_with_fiat(amount, to_fiat, AmountSize::L)
     }
+}
+
+/// Similar to [`balance`], but the BTC (and the fiat `currency` value if it is
+/// [`Some`]) are masked by dots. Both blink while `syncing`.
+pub fn hidden_balance<'a, M: Clone + 'a>(
+    currency: Option<Currency>,
+    syncing: bool,
+) -> Element<'a, M> {
+    const HIDDEN_FONT: TextSpec = D2_SPEC;
+    if syncing {
+        let blinking = spinner::Carousel::new(
+            Duration::from_millis(1000),
+            vec![
+                hidden_amount_with_font(HIDDEN_FONT),
+                hidden_amount_with_font_blink(HIDDEN_FONT),
+            ],
+        );
+        row![blinking].wrap().into()
+    } else {
+        hidden_amount_with_fiat(currency, AmountSize::L)
+    }
+}
+
+/// Hide or show [`balance`] with an eye toggle beside it. Clicking changes the
+/// icons between an eye symbol and slashed eye symbol; hovering shows what
+/// clicking it will do (show or hide balances, UTXOs, etc...).
+pub fn balance_with_toggle<'a, M: Clone + 'a>(
+    balance: Element<'a, M>,
+    hidden: bool,
+    toggle: M,
+) -> Element<'a, M> {
+    row![
+        Button::new(balance)
+            .padding(0)
+            .style(theme::button::transparent)
+            .on_press(toggle.clone()),
+        btn_hide_amounts_with_tooltip(hidden, toggle),
+    ]
+    .spacing(10)
+    .align_y(Alignment::Center)
+    .into()
 }
 
 /// Sync-progress line shown below the balance while the wallet catches up.

@@ -466,6 +466,7 @@ pub async fn load_application(
         fiat_price: None,
         feerate_estimate: None,
         pane_size: std::cell::Cell::new(iced::window::Settings::default().size),
+        hide_amounts: false,
     };
 
     Ok((Arc::new(wallet), cache, daemon, internal_bitcoind, backup))

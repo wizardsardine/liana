@@ -298,3 +298,11 @@ pub fn circle_cross_icon() -> Text<'static> {
 pub fn scale_icon<'a>() -> Text<'a> {
     liana_icon('\u{E001}')
 }
+
+pub fn eye_slash_icon<'a>() -> Text<'a> {
+    bootstrap_icon('\u{F340}')
+}
+
+pub fn eye_icon<'a>() -> Text<'a> {
+    bootstrap_icon('\u{F341}')
+}

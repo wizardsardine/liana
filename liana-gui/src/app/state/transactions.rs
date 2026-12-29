@@ -125,7 +125,12 @@ impl TransactionsPanel {
             &Menu::Transactions,
             cache,
             self.warning.as_ref(),
-            view::transactions::transactions_view(&self.txs, self.is_last_page, self.processing),
+            view::transactions::transactions_view(
+                &self.txs,
+                self.is_last_page,
+                self.processing,
+                cache.hide_amounts,
+            ),
         );
         match &self.modal {
             TransactionsModal::Export(export) => export.view(content),

@@ -637,6 +637,10 @@ impl<S: SettingsTrait> App<S> {
                     Message::HardwareWallets(msg),
                 ),
             ]),
+            Message::View(view::Message::ToggleHideAmounts) => {
+                self.cache.hide_amounts = !self.cache.hide_amounts;
+                Task::none()
+            }
             Message::RbfChecked(res) => {
                 self.panels.transactions.set_rbf_check(res);
                 Task::none()

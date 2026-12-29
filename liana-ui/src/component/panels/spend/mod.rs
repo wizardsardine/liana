@@ -412,6 +412,7 @@ pub fn coin_row<'a, M: Clone + 'static>(
     selected: bool,
     toggle: M,
     available_width: f32,
+    hidden: bool,
 ) -> Element<'a, M> {
     let coin_label = display_label(label, new::B3_MEDIUM_SPEC, Some(label_len(available_width)));
 
@@ -425,14 +426,14 @@ pub fn coin_row<'a, M: Clone + 'static>(
     };
 
     let select = labelled_checkbox(coin_label, selected, move |_| toggle.clone());
-
-    row![
-        select,
-        Space::fill_width(),
-        timelock_pill,
+    let amount = if hidden {
+        amount::hidden_amount_with_font(new::B3_MEDIUM_SPEC)
+    } else {
         amount::amount_with_font(amount, new::B3_MEDIUM_SPEC)
-    ]
-    .spacing(14)
-    .align_y(Alignment::Center)
-    .into()
+    };
+
+    row![select, Space::fill_width(), timelock_pill, amount]
+        .spacing(14)
+        .align_y(Alignment::Center)
+        .into()
 }

@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use iced::{
     widget::{column, row, Space},
-    Length,
+    Alignment, Length,
 };
 
 use liana::miniscript::bitcoin::{
@@ -12,7 +12,7 @@ use liana::miniscript::bitcoin::{
 
 use liana_ui::{
     component::{button, panels::recovery, text::new},
-    spacing::VSpacing,
+    spacing::{HSpacing, VSpacing},
     theme,
     widget::*,
 };
@@ -37,7 +37,13 @@ pub fn recovery<'a>(
     warning: Option<&'a Error>,
 ) -> Element<'a, Message> {
     let no_recovery_paths = recovery_paths.is_empty();
-    let title = new::d2(Menu::Recovery.title());
+    let title = row![
+        new::d2(Menu::Recovery.title()),
+        button::btn_hide_amounts_with_tooltip(cache.hide_amounts, Message::ToggleHideAmounts),
+        Space::fill_width(),
+    ]
+    .align_y(Alignment::Center)
+    .spacing(HSpacing::M);
     let info = new::b2(t!("recovery-info")).style(theme::text::secondary);
     let header = column![title, info].spacing(VSpacing::L);
 
@@ -66,6 +72,7 @@ pub fn recovery<'a>(
     dashboard(&Menu::Recovery, cache, warning, content)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn recovery_path_entry<'a>(
     index: usize,
     threshold: usize,
@@ -74,6 +81,7 @@ pub fn recovery_path_entry<'a>(
     number_of_coins: usize,
     key_aliases: &'a HashMap<Fingerprint, String>,
     selected: bool,
+    hide_amounts: bool,
 ) -> Element<'a, Message> {
     recovery::path_entry(
         threshold,
@@ -83,5 +91,6 @@ pub fn recovery_path_entry<'a>(
         key_aliases,
         selected,
         Message::CreateSpend(CreateSpendMessage::SelectPath(index)),
+        hide_amounts,
     )
 }
