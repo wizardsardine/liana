@@ -127,6 +127,13 @@ nix-store --add-fixed --recursive sha256 Xcode.app
 ```
 It may take a long time.
 
+Nothing in the store refers to the SDK, so `nix store gc` deletes it unless you add a GC root:
+
+```
+mkdir -p ~/.nix-roots
+nix-store --realise /nix/store/65g79piz0sm4k3knk6r6ljp6f64fyg03-Xcode.app --add-root ~/.nix-roots/xcode-12.2
+```
+
 Then to compile binaries for new apple CPUs:
 ```
 nix build .#liana.aarch64-apple-darwin
