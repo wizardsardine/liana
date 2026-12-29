@@ -259,10 +259,9 @@ struct Literal<'a> {
 }
 
 /// The string literals of a Rust source, with whether each is the first
-/// argument of a `t!` call. Comments and raw strings are skipped, so a call
-/// site quoted in a doc comment is not mistaken for a real one. Escapes are not
-/// decoded: an i18n id never contains one, and a literal that does simply will
-/// not match a catalog id.
+/// argument of a `t!` call. Comments, raw strings, and character literals are
+/// skipped. String escapes are not decoded: an i18n id never contains one, and
+/// a literal that does simply will not match a catalog id.
 fn string_literals(text: &str) -> Vec<Literal<'_>> {
     let bytes = text.as_bytes();
     let mut literals = Vec::new();
@@ -284,6 +283,8 @@ fn string_literals(text: &str) -> Vec<Literal<'_>> {
             let (skipped, newlines) = skip_raw_string(rest, hashes);
             line += newlines;
             index += skipped;
+        } else if bytes[index] == b'\'' {
+            index += char_literal_len(&text[index..]).unwrap_or(1);
         } else if bytes[index] == b'"' {
             let start = index + 1;
             let mut end = start;
@@ -310,6 +311,30 @@ fn string_literals(text: &str) -> Vec<Literal<'_>> {
     }
 
     literals
+}
+
+/// Length of a character or byte literal from its opening to closing quote.
+/// Require a closing quote after one character or escape so a lifetime or
+/// label does not consume later source.
+fn char_literal_len(text: &str) -> Option<usize> {
+    let body = text.strip_prefix('\'')?;
+    let len = match body.as_bytes() {
+        [b'\\', b'x', high, low, ..] if high.is_ascii_hexdigit() && low.is_ascii_hexdigit() => 4,
+        [b'\\', b'u', b'{', first, ..] if first.is_ascii_hexdigit() => {
+            let digits = body[3..]
+                .bytes()
+                .take_while(|byte| byte.is_ascii_hexdigit() || *byte == b'_')
+                .count();
+            if body.as_bytes().get(3 + digits) != Some(&b'}') {
+                return None;
+            }
+            4 + digits
+        }
+        [b'\\', b'\'' | b'"' | b'\\' | b'n' | b'r' | b't' | b'0', ..] => 2,
+        [b'\\' | b'\'' | b'\n' | b'\r' | b'\t', ..] => return None,
+        _ => body.chars().next()?.len_utf8(),
+    };
+    (body.as_bytes().get(len) == Some(&b'\'')).then_some(len + 2)
 }
 
 /// Length of the `/* */` comment at the front of `bytes`, and the newlines in
@@ -378,4 +403,52 @@ fn opens_t_macro(before: &str) -> bool {
         .chars()
         .next_back()
         .is_some_and(|ch| ch.is_alphanumeric() || ch == '_')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quoted_characters_do_not_hide_translation_ids() {
+        for character in [
+            r#"'"'"#,
+            r#"b'"'"#,
+            r#"'\"'"#,
+            r#"b'\"'"#,
+            r"'\''",
+            r"'\\'",
+            r"'\n'",
+            r"'\x22'",
+            r"b'\xff'",
+            r"'\u{1_f980}'",
+            "'🦀'",
+        ] {
+            let quoted = character.strip_prefix('b').unwrap_or(character);
+            assert_eq!(char_literal_len(quoted), Some(quoted.len()), "{character}");
+            let source = format!("let quote = {character};\nt!(\"home-balance\");");
+            let literals = string_literals(&source);
+
+            assert_eq!(literals.len(), 1, "{character}");
+            assert_eq!(literals[0].value, "home-balance", "{character}");
+            assert_eq!(literals[0].line, 2, "{character}");
+            assert!(literals[0].in_t_macro, "{character}");
+        }
+    }
+
+    #[test]
+    fn preserves_translation_ids_between_lifetimes_and_labels() {
+        let source = r#"fn example<'a>(value: &'a str) {
+    'outer: loop {
+        t!("home-balance");
+        break 'outer;
+    }
+}"#;
+        let literals = string_literals(source);
+
+        assert_eq!(literals.len(), 1);
+        assert_eq!(literals[0].value, "home-balance");
+        assert_eq!(literals[0].line, 3);
+        assert!(literals[0].in_t_macro);
+    }
 }
