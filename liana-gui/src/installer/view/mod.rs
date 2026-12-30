@@ -1775,7 +1775,7 @@ pub fn connection_step_select_account<'a>(
         |accounts, account| {
             let is_selected = selected_email == Some(account.as_str());
             accounts.push(list::account_select_entry(
-                text::short_email(account, 40),
+                account,
                 processing && is_selected,
                 (!processing).then_some(Message::SelectBackend(
                     message::SelectBackend::SelectConnectAccount(account.clone()),

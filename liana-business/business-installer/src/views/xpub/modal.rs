@@ -15,9 +15,9 @@ use liana_ui::{
         badge::Tile,
         button::{self, btn_cancel, btn_clear, btn_retry, btn_save, EntryWidth},
         card, form, list,
-        modal::{self, modal_view, ModalWidth},
+        modal::{self, modal_view_truncated, ModalWidth},
         scrollable,
-        text::{self, capitalize_first, truncate},
+        text::{self, capitalize_first},
         tooltip,
     },
     icon,
@@ -91,9 +91,8 @@ fn select_view<'a>(state: &'a State, modal_state: &'a XpubEntryModalState) -> El
     .spacing(VSpacing::M)
     .align_x(Alignment::Center);
 
-    let alias = truncate(&modal_state.key_alias, 25);
-    modal_view(
-        Some(t!("business-select-key-source", alias = alias)),
+    modal_view_truncated(
+        t!("business-select-key-source", alias = &modal_state.key_alias),
         None,
         Some(Msg::XpubCancelModal),
         ModalWidth::XL,
@@ -133,9 +132,8 @@ fn details_view<'a>(modal_state: &'a XpubEntryModalState) -> Element<'a, Msg> {
     ]
     .spacing(VSpacing::M);
 
-    let alias = truncate(&modal_state.key_alias, 25);
-    modal_view(
-        Some(alias),
+    modal_view_truncated(
+        modal_state.key_alias.clone(),
         Some(Msg::XpubDeviceBack),
         Some(Msg::XpubCancelModal),
         ModalWidth::M,

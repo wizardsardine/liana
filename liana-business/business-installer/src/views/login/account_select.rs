@@ -7,7 +7,7 @@ use liana_i18n::t;
 use liana_ui::{
     component::{
         button::{btn_connect_another_email, EntryWidth},
-        list, text,
+        list,
     },
     spacing::VSpacing,
     widget::*,
@@ -62,7 +62,7 @@ fn account_entry(
     is_selected: bool,
 ) -> Element<'static, Msg> {
     list::account_entry(
-        text::short_email(&account.email, 40),
+        &account.email,
         processing && is_selected,
         (!processing).then_some(Msg::AccountSelectConnect(account.email.clone())),
         (!processing).then_some(Msg::AccountSelectDelete(account.email.clone())),

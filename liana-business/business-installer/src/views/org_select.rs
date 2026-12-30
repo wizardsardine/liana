@@ -9,10 +9,7 @@ use iced::{
 use liana_connect::ws_business::{KeyIdentity, UserRole, Wallet, WalletStatus};
 use liana_i18n::t;
 use liana_ui::{
-    component::{
-        list,
-        text::{self, truncate},
-    },
+    component::{list, text},
     spacing::VSpacing,
     theme,
     widget::*,
@@ -84,8 +81,6 @@ fn is_wallet_accessible(
 }
 
 pub fn org_card<'a>(name: String, id: Uuid, subtitle: Option<String>) -> Element<'a, Msg> {
-    let name = truncate(&name, 30);
-
     let message = Some(Msg::OrgSelected(id));
 
     list::entry_organization(name, subtitle, message)

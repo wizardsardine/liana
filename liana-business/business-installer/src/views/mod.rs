@@ -34,9 +34,7 @@ use liana_i18n::t;
 use liana_ui::{
     component::{
         button::{self, EntryWidth},
-        form, list,
-        text::{self, short_email, truncate},
-        tooltip,
+        form, list, text, tooltip,
     },
     spacing::VSpacing,
     theme,
@@ -215,13 +213,11 @@ pub fn menu_key_entry(
     msg: Option<Msg>,
     on_delete: Option<Msg>,
 ) -> Element<'static, Msg> {
-    let alias = truncate(&key.alias, 25);
-
     list::entry_key(
         entry_key_kind(&key.key_type),
-        alias,
+        &key.alias,
         kind_pill,
-        short_email(&signer, 40),
+        signer,
         Some(trailing),
         msg,
         on_delete,

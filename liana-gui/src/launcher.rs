@@ -10,12 +10,15 @@ use liana_ui::{
     component::{
         button::{btn_add_wallet, btn_delete_wallet, btn_remove, btn_select, EntryWidth},
         card, installer as installer_layout,
+        label::TEXT_MIN_WIDTH,
         list::{self, EntryAccent},
         notification,
-        text::{new, short_email},
+        text::new,
     },
-    icon, image, theme,
-    widget::{modal::Modal, Column, Container, Element, SpaceExt},
+    icon, image, p_row,
+    spacing::HSpacing,
+    theme,
+    widget::{modal::Modal, priority, Column, Container, Element, SpaceExt, TruncatedText},
 };
 use lianad::config::ConfigError;
 use tokio::runtime::Handle;
@@ -364,10 +367,13 @@ fn entry_wallet(network: Network, settings: &WalletSettings, i: usize) -> Elemen
     let checksum = new::caption(format!("Liana-{}", settings.descriptor_checksum))
         .style(theme::text::secondary);
     let email = settings.remote_backend_auth.as_ref().map(|auth| {
-        let mail = short_email(&auth.email, 35);
-        new::caption(&mail).style(theme::text::secondary)
+        let email = TruncatedText::new(&auth.email, new::CAPTION_SPEC)
+            .middle_before('@')
+            .style(theme::text::secondary)
+            .tooltip();
+        priority::truncate(1, TEXT_MIN_WIDTH, email)
     });
-    let subtitle = row![checksum, Space::fill_width(), email];
+    let subtitle = p_row![checksum, Space::fill_width(), email].spacing(HSpacing::M);
     let subtitle = Some(subtitle.into());
 
     let accent = Some(match network {

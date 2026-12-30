@@ -1,6 +1,11 @@
 use iced::{Length, Subscription, Task};
 use iced_aw::ContextMenu;
-use liana_ui::{component::text::*, icon::plus_icon, theme, widget::*};
+use liana_ui::{
+    component::text::{new::B5_MEDIUM_SPEC, *},
+    icon::plus_icon,
+    theme,
+    widget::*,
+};
 use std::marker::PhantomData;
 
 use crate::{
@@ -11,6 +16,8 @@ use crate::{
 };
 
 use super::tab;
+
+const TAB_TITLE_WIDTH: u32 = 160;
 
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug)]
@@ -179,24 +186,16 @@ where
         let mut menu = Row::new().spacing(3);
         let tabs_len = self.tabs.len();
         for (i, tab) in self.tabs.iter().enumerate() {
-            let title = tab.title();
-            let title_chars = title.chars().count();
+            let title = TruncatedText::new(tab.title(), B5_MEDIUM_SPEC).tooltip();
             menu = menu.push(ContextMenu::new(
                 Into::<Element<ViewMessage>>::into(
-                    Button::new(if title_chars < 20 {
-                        Row::new()
-                            .push(p1_medium(title))
-                            .push(p1_medium(" ".repeat(21 - title_chars)))
-                    } else {
-                        let title: String = title.chars().take(17).collect();
-                        Row::new().push(p1_medium(title)).push(p1_medium("..."))
-                    })
-                    .style(if i == self.focused_tab {
-                        theme::button::tab_active
-                    } else {
-                        theme::button::tab
-                    })
-                    .on_press(ViewMessage::FocusTab(i)),
+                    Button::new(Container::new(title).width(TAB_TITLE_WIDTH))
+                        .style(if i == self.focused_tab {
+                            theme::button::tab_active
+                        } else {
+                            theme::button::tab
+                        })
+                        .on_press(ViewMessage::FocusTab(i)),
                 ),
                 move || {
                     let has_split = tabs_len > 1;

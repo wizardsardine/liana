@@ -14,16 +14,15 @@ use crate::{
         badge::{self, Tile},
         button::{self, EntryWidth, ListEntryAccent},
         form,
+        label::TEXT_MIN_WIDTH,
         text::{self, new::caption},
         tooltip,
     },
-    icon,
+    icon, p_row,
     spacing::HSpacing,
     theme,
-    widget::{Button, Container, Element, Row, SpaceExt},
+    widget::{priority, Button, Container, Element, Row, SpaceExt, TruncatedText},
 };
-
-use super::text::truncate;
 
 const COLLAPSIBLE_ENTRY_CONTENT_V_PADDING: u16 = 10;
 pub const STANDARD_ENTRY_WIDTH: f32 = 680.0;
@@ -305,7 +304,15 @@ pub fn entry_organization<'a, M: Clone + 'a>(
     subtitle: Option<impl Display>,
     msg: Option<M>,
 ) -> Element<'a, M> {
-    entry_section(Tile::Org, title, subtitle, EntryWidth::Standard, msg)
+    let title = TruncatedText::new(title.to_string(), text::new::H3_SEMI_SPEC).tooltip();
+    list_entry_chevron(
+        Some(badge::tile(Tile::Org).into()),
+        body(title, subtitle),
+        None,
+        None,
+        EntryWidth::Standard,
+        msg,
+    )
 }
 
 pub fn entry_section<'a, M: Clone + 'a>(
@@ -391,7 +398,10 @@ fn account_body<'a, M: 'a>(email: impl Display, connecting: bool) -> Element<'a,
             .align_x(Horizontal::Center)
             .into()
     } else {
-        item_body(email, None::<String>)
+        let email = TruncatedText::new(email.to_string(), text::new::B5_MEDIUM_SPEC)
+            .middle_before('@')
+            .tooltip();
+        body(email, None::<String>)
     }
 }
 
@@ -427,9 +437,6 @@ pub fn entry_wallet<'a, M: Clone + 'a>(
     status_pill: Option<Element<'a, M>>,
     msg: Option<M>,
 ) -> Element<'a, M> {
-    let title = title.to_string();
-    let title = truncate(&title, 25);
-
     let accent = accent.map(|s| entry_accent(s));
 
     list_entry_chevron(
@@ -693,7 +700,8 @@ fn wallet_body<'a, M: 'a>(
     role: Option<Element<'a, M>>,
     subtitle: Option<Element<'a, M>>,
 ) -> Element<'a, M> {
-    let title = row![text::new::h3_semi(title), role]
+    let title = TruncatedText::new(title.to_string(), text::new::H3_SEMI_SPEC).tooltip();
+    let title = p_row![priority::truncate(1, TEXT_MIN_WIDTH, title), role]
         .spacing(10)
         .align_y(Alignment::Start);
     let content = column![title, subtitle].width(Length::Fill);
@@ -706,13 +714,17 @@ fn key_body<'a, M: 'a>(
     kind_pill: Element<'a, M>,
     signer: impl Display,
 ) -> Element<'a, M> {
-    let title = row![
-        text::new::b5_medium(title).style(theme::text::primary),
-        kind_pill
-    ]
-    .spacing(10)
-    .align_y(Alignment::Center);
-    let signer = Container::new(text::new::caption(signer).style(theme::text::tertiary))
+    let title = TruncatedText::new(title.to_string(), text::new::B5_MEDIUM_SPEC)
+        .style(theme::text::primary)
+        .tooltip();
+    let title = p_row![priority::truncate(1, TEXT_MIN_WIDTH, title), kind_pill]
+        .spacing(10)
+        .align_y(Alignment::Center);
+    let signer = TruncatedText::new(signer.to_string(), text::new::CAPTION_SPEC)
+        .middle_before('@')
+        .style(theme::text::tertiary)
+        .tooltip();
+    let signer = Container::new(signer)
         .padding(iced::Padding {
             top: 3.0,
             ..iced::Padding::ZERO
@@ -756,7 +768,7 @@ fn path_body<'a, M: 'a>(
 }
 
 fn body<'a, M: 'a>(
-    title: crate::widget::Text<'a>,
+    title: impl Into<Element<'a, M>>,
     subtitle: Option<impl Display>,
 ) -> Element<'a, M> {
     let subtitle: Option<Element<'a, M>> = subtitle.map(|subtitle| {
@@ -764,7 +776,9 @@ fn body<'a, M: 'a>(
             .style(theme::text::secondary)
             .into()
     });
-    let content = column![title, subtitle].spacing(2).width(Length::Fill);
+    let content = column![title.into(), subtitle]
+        .spacing(2)
+        .width(Length::Fill);
 
     Container::new(content).width(Length::Fill).into()
 }

@@ -7,7 +7,7 @@ use crate::{
     },
 };
 use iced::{
-    widget::{column, row, Space},
+    widget::{column, Space},
     Alignment, Length,
 };
 use liana_connect::ws_business::{self, KeyIdentity, KeyType, UserRole};
@@ -15,10 +15,12 @@ use liana_i18n::t;
 use liana_ui::{
     component::{
         badge, button,
+        label::TEXT_MIN_WIDTH,
         list::{self, EntrySetKeyOwner},
         pill,
         text::{self},
     },
+    p_row,
     spacing::{HSpacing, VSpacing},
     theme,
     widget::*,
@@ -41,18 +43,18 @@ fn xpub_key_card(
 ) -> Element<'static, Msg> {
     let status = xpub_status_badge(key.xpub.is_some());
     let msg = Some(Msg::XpubSelectKey(key_id));
-    let title = row![
-        text::new::b5_medium(text::truncate(&key.alias, 25)),
+    let alias = TruncatedText::new(&key.alias, text::new::B5_MEDIUM_SPEC).tooltip();
+    let title = p_row![
+        priority::truncate(1, TEXT_MIN_WIDTH, alias),
         pill::key_kind(entry_key_kind(&key.key_type), key_kind_label(&key.key_type))
     ]
     .spacing(HSpacing::M)
     .align_y(Alignment::Center);
-    let body = column![
-        title,
-        text::new::caption(short_identity(key)).style(theme::text::tertiary)
-    ]
-    .spacing(3)
-    .width(Length::Fill);
+    let identity = TruncatedText::new(displayed_identity(key), text::new::CAPTION_SPEC)
+        .middle_before('@')
+        .style(theme::text::tertiary)
+        .tooltip();
+    let body = column![title, identity].spacing(3).width(Length::Fill);
 
     list::list_entry_row(
         Some(badge::tile(entry_key_kind(&key.key_type).into()).into()),
@@ -78,7 +80,7 @@ fn owner_accent(owner: EntrySetKeyOwner) -> button::ListEntryAccent {
     }
 }
 
-fn short_identity(key: &ws_business::Key) -> String {
+fn displayed_identity(key: &ws_business::Key) -> String {
     let identity = match (&key.key_type, &key.identity) {
         (
             KeyType::Cosigner | KeyType::SafetyNet,
@@ -93,7 +95,7 @@ fn short_identity(key: &ws_business::Key) -> String {
     if identity.is_empty() {
         "-".to_string()
     } else {
-        text::short_email(&identity, 40)
+        identity
     }
 }
 

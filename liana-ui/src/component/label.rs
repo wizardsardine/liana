@@ -22,7 +22,8 @@ use super::{
     modal::modal_view,
 };
 
-const TEXT_MIN_WIDTH: u32 = 40;
+/// Room for the shortest cut text.
+pub const TEXT_MIN_WIDTH: u32 = 40;
 /// Room for the shortest cut text and the inherited label icon.
 pub const LABEL_MIN_WIDTH: u32 = TEXT_MIN_WIDTH + 40;
 /// Room for the narrowest label and its edit button.
