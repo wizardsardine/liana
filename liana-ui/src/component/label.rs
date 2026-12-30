@@ -9,11 +9,11 @@ use liana_i18n::t;
 
 use crate::{
     component::{
-        text::{apply, truncate, TextSpec},
+        text::TextSpec,
         tooltip::{help_text, tooltip_custom},
     },
-    icon, theme,
-    widget::{Element, SpaceExt},
+    icon, p_row, theme,
+    widget::{priority, Element, SpaceExt, TruncatedText},
 };
 
 use super::{
@@ -22,13 +22,14 @@ use super::{
     modal::modal_view,
 };
 
-pub const LABEL_DISPLAY_MAX_CHARS: usize = 30;
+/// Room for the shortest cut text.
+pub const TEXT_MIN_WIDTH: u32 = 40;
+/// Room for the shortest cut text and the inherited label icon.
+pub const LABEL_MIN_WIDTH: u32 = TEXT_MIN_WIDTH + 40;
+/// Room for the narrowest label and its edit button.
+pub const EDITABLE_LABEL_MIN_WIDTH: u32 = LABEL_MIN_WIDTH + 50;
 
-pub fn display_label<'a, M: 'a>(
-    label: &Label,
-    spec: TextSpec,
-    max_len: Option<usize>,
-) -> Element<'a, M> {
+pub fn display_label<'a, M: 'a>(label: &Label, spec: TextSpec) -> Element<'a, M> {
     let (label, inherited_from) = match label {
         Label::Own(label) => (label.clone(), None),
         Label::Payment(label) => (label.clone(), Some(t!("label-inherited-payment"))),
@@ -37,23 +38,14 @@ pub fn display_label<'a, M: 'a>(
         Label::Funding(label) => (label.clone(), Some(t!("label-inherited-funding"))),
         Label::None => (t!("common-no-label-parenthesized"), None),
     };
-    let text: Element<'a, M> = match max_len {
-        Some(max_len) if label.chars().count() > max_len => {
-            let short = apply(truncate(&label, max_len), spec).style(theme::text::primary);
-            tooltip_custom(
-                apply(label, spec),
-                short,
-                iced::widget::tooltip::Position::Top,
-            )
-            .into()
-        }
-        _ => apply(label, spec).style(theme::text::primary).into(),
-    };
+    let text = TruncatedText::new(label, spec)
+        .style(theme::text::primary)
+        .tooltip();
     let info = inherited_from.map(|help| {
         let icon = icon::tooltip_icon().style(theme::text::secondary);
         tooltip_custom(help_text(help), icon, iced::widget::tooltip::Position::Top)
     });
-    row![text, info]
+    p_row![priority::truncate(1, TEXT_MIN_WIDTH, text), info]
         .spacing(10)
         .align_y(Alignment::Center)
         .into()
@@ -61,10 +53,13 @@ pub fn display_label<'a, M: 'a>(
 
 pub fn editable_label<'a, M: 'a + Clone>(label: &Label, spec: TextSpec, msg: M) -> Element<'a, M> {
     let edit = btn_icon_edit(Some(msg));
-    row![display_label(label, spec, None), edit]
-        .spacing(10)
-        .align_y(Alignment::Center)
-        .into()
+    p_row![
+        priority::truncate(1, LABEL_MIN_WIDTH, display_label(label, spec)),
+        edit
+    ]
+    .spacing(10)
+    .align_y(Alignment::Center)
+    .into()
 }
 
 pub const LABEL_MAX_LENGTH: usize = 80;

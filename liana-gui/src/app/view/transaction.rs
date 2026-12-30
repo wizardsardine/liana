@@ -13,15 +13,16 @@ use liana_ui::{
             btn_go_to_replacement, btn_previous, btn_save,
         },
         form,
+        label::EDITABLE_LABEL_MIN_WIDTH,
         modal::{modal_view, ModalWidth},
         panels::{self, fees_row, psbts, transactions},
         pill,
         text::new,
     },
-    icon,
+    icon, p_row,
     spacing::{HSpacing, VSpacing},
     theme,
-    widget::{Column, Element, SpaceExt},
+    widget::{priority, Column, Element, SpaceExt},
 };
 
 use crate::{
@@ -200,9 +201,12 @@ pub fn tx_view<'a>(
             row![recovery, psbts::status_pill(tx.status)]
         }
     };
-    let label_row = row![label, pills.spacing(VSpacing::L).align_y(Alignment::Center)]
-        .spacing(VSpacing::L)
-        .align_y(Alignment::Center);
+    let label_row = p_row![
+        priority::truncate(1, EDITABLE_LABEL_MIN_WIDTH, label),
+        pills.spacing(VSpacing::L).align_y(Alignment::Center)
+    ]
+    .spacing(VSpacing::L)
+    .align_y(Alignment::Center);
     let amount_row = transactions::amount_row(wallet_tx.kind().payment_kind(), wallet_tx.amount());
     let feerate = match &detail {
         TxDetail::Transaction(tx) => tx

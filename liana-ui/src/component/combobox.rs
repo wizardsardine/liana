@@ -121,14 +121,15 @@ pub fn email_entry<'a, M: 'a>(
     email: impl Display,
     tag: Tag,
 ) -> Element<'a, M> {
+    // The name of a signer who is not a member is an email.
+    let name = TruncatedText::new(name.to_string(), text::new::B5_MEDIUM_SPEC).middle_before('@');
     let email = email.to_string();
-    let details = column![
-        text::new::b5_medium(name.to_string()),
-        (!email.is_empty())
-            .then_some(text::new::small_caption(email).style(theme::text::secondary))
-    ]
-    .spacing(2)
-    .width(Length::Fill);
+    let email = (!email.is_empty()).then(|| {
+        TruncatedText::new(email, text::new::SMALL_CAPTION_SPEC)
+            .middle_before('@')
+            .style(theme::text::secondary)
+    });
+    let details = column![name, email].spacing(2).width(Length::Fill);
     row![badge::avatar(avatar.to_string()), details, trailing(tag)]
         .spacing(11)
         .align_y(Alignment::Center)

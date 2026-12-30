@@ -15,6 +15,15 @@ Paths are under `liana-ui/src/` unless noted.
   and never `Row::new()` / `Column::new()` for a fixed set. Only genuinely dynamic building uses `.push`: a
   loop reassigning `x = x.push(...)`, a `.fold(col, |c, x| c.push(x))`, or `Vec::push`. Flatten deep view
   bodies into named `let` bindings first.
+- **Narrow widths.** When a row must give way on narrow widths, build it with `p_row!` (same
+  shape as `row!`) and wrap the children allowed to give way in `priority::truncate(rank, min_width, child)`
+  or `priority::hide(rank, child)` (`widget/priority.rs`). A truncated child is hidden rather than
+  narrowed below `min_width`. Rank 1 is the most important and gives way
+  last; unwrapped and fill children never give way. Cut single line text by its measured width with
+  `TruncatedText::new(content, spec)` (`.middle()` for addresses and txids,
+  `.middle_before('@')` for emails, `.middle_after(char)` and `.middle_at(char, min_chunk)` to place
+  the ellipsis after or around another char, `.tooltip()` to
+  show the full text on hover). Never cap text with a character count or a width formula.
 - **Spacing.** Use the shared scales from `liana_ui::spacing`: `VSpacing` for vertical gaps and
   `HSpacing` for horizontal gaps. `VSpacing::M` is the standard business-installer stack/list
   spacing. Use the

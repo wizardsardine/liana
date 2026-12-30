@@ -8,7 +8,7 @@ use bitcoin::Network;
 use liana_i18n::{self as i18n, t, SupportedLocale};
 
 use crate::{
-    component, icon, image,
+    icon, image,
     spacing::{HSpacing, VSpacing},
     theme,
     widget::*,
@@ -26,6 +26,8 @@ const MAX_SCROLL_HEIGHT: u32 = 500;
 const HEADER_HEIGHT: u32 = 88;
 const CONTENT_TOP_SPACING: u32 = 72;
 const SCREEN_INTRO_SUB_WIDTH: u32 = 620;
+/// Keeps a long email clear of the network warning.
+const USER_EMAIL_MAX_WIDTH: u32 = 280;
 
 pub enum LayoutContent<'a, M> {
     Scrollable(Element<'a, M>),
@@ -167,13 +169,15 @@ fn identity_bar<'a, M: 'static + 'a + Clone>(
     let ws_admin_pill = is_ws_admin.then_some(pill::ws_admin());
     let user = email.map(|e| {
         let mut icon = icon::person_icon().size(16).style(theme::text::tertiary);
-        let e = component::text::short_email(&e, 35);
-        let mut mail = text::new::caption(e).style(theme::text::accent);
+        let mut mail = TruncatedText::new(e, text::new::CAPTION_SPEC)
+            .middle_before('@')
+            .style(theme::text::accent)
+            .tooltip();
         if network != Network::Bitcoin {
             icon = icon.style(theme::text::network_banner);
             mail = mail.style(theme::text::network_banner);
         }
-        row![icon, mail].spacing(HSpacing::ML)
+        row![icon, Container::new(mail).max_width(USER_EMAIL_MAX_WIDTH)].spacing(HSpacing::ML)
     });
     let user = row![
         Space::fill_width(),

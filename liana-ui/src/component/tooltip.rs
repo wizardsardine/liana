@@ -5,12 +5,16 @@ use crate::{
     widget::*,
 };
 
-use iced::widget::{text::Style, tooltip::Position};
+use iced::widget::{
+    text::{Style, Wrapping},
+    tooltip::Position,
+};
 
 const HELP_WIDTH: u32 = 300;
 
 pub fn help_text<'a, T: 'a>(help: impl std::fmt::Display) -> Container<'a, T> {
-    Container::new(new::caption(help))
+    // A long email or address has no space to wrap at.
+    Container::new(new::caption(help).wrapping(Wrapping::WordOrGlyph))
         .padding(10)
         .max_width(HELP_WIDTH)
 }

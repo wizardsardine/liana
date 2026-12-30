@@ -23,18 +23,21 @@ use crate::{
         badge::{self, Tile},
         button,
         form::{self, Value},
+        label::TEXT_MIN_WIDTH,
         list::{self, DeviceStatus},
         pick_list,
-        text::new::{b1_bold, b4_medium, b5_bold, b5_medium, caption, small_caption},
+        text::new::{b1_bold, b4_medium, b5_bold, b5_medium, caption, small_caption, B1_BOLD_SPEC},
         tooltip,
     },
-    icon,
+    icon, p_row,
     theme::{self, Theme},
 };
 
 use crate::{
     spacing::{HSpacing, VSpacing},
-    widget::{Button, CheckBox, Column, ColumnExt, Element, PickList, SpaceExt},
+    widget::{
+        priority, Button, CheckBox, Column, ColumnExt, Element, PickList, SpaceExt, TruncatedText,
+    },
 };
 
 pub const BTN_W: u32 = list::STANDARD_ENTRY_WIDTH as u32;
@@ -89,6 +92,27 @@ where
     )
 }
 
+/// Like [`modal_view`] with a title cut to the modal width, for a title holding a user chosen name.
+pub fn modal_view_truncated<'a, M: 'a + Clone>(
+    title: String,
+    back_message: Option<M>,
+    close_message: Option<M>,
+    width: ModalWidth,
+    content: impl Into<Element<'a, M>>,
+) -> Element<'a, M> {
+    let title = TruncatedText::new(title, B1_BOLD_SPEC).tooltip();
+    let back = back_message.map(button::btn_modal_previous);
+    let close = close_message.map(|m| button::btn_modal_close(Some(m)));
+    let header = p_row![
+        back,
+        priority::truncate(1, TEXT_MIN_WIDTH, title),
+        Space::fill_width(),
+        close
+    ]
+    .align_y(Vertical::Center);
+    modal_card(header, width, content, theme::card::modal)
+}
+
 /// Like [`modal_view`] but accepts a custom container style.
 pub fn modal_view_with_theme<'a, M: 'a + Clone, C>(
     title: Option<impl Display>,
@@ -101,9 +125,21 @@ pub fn modal_view_with_theme<'a, M: 'a + Clone, C>(
 where
     C: Into<Element<'a, M>>,
 {
-    let col = Column::new()
-        .push(header(title, back_message, close_message))
-        .push(content)
+    modal_card(
+        header(title, back_message, close_message),
+        width,
+        content,
+        style,
+    )
+}
+
+fn modal_card<'a, M: 'a>(
+    header: impl Into<Element<'a, M>>,
+    width: ModalWidth,
+    content: impl Into<Element<'a, M>>,
+    style: ContainerStyle,
+) -> Element<'a, M> {
+    let col = column![header.into(), content.into()]
         .spacing(MODAL_SPACING)
         .padding(MODAL_PADDING)
         .width(width as u32);

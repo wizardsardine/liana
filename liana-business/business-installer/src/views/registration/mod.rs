@@ -13,7 +13,8 @@ use iced::{
 use liana_connect::ws_business::Wallet;
 use liana_i18n::t;
 use liana_ui::{
-    component::{button::btn_skip_registration, list, pill, text},
+    component::{button::btn_skip_registration, label::TEXT_MIN_WIDTH, list, pill, text},
+    p_row,
     spacing::{HSpacing, VSpacing},
     theme,
     widget::*,
@@ -189,13 +190,13 @@ pub fn registration_key_entry(
             })
             .into()
     });
-    let heading = row![
-        text::new::b5_medium(text::truncate(&alias, 25)),
+    let alias = TruncatedText::new(alias, text::new::B5_MEDIUM_SPEC).tooltip();
+    let heading = p_row![
+        priority::truncate(1, TEXT_MIN_WIDTH, alias),
         pill::fingerprint(fingerprint_label, None::<&str>)
     ]
     .spacing(HSpacing::M)
-    .align_y(Alignment::Center)
-    .wrap();
+    .align_y(Alignment::Center);
     let body = if let Some(status) = status {
         column![heading, status]
     } else {

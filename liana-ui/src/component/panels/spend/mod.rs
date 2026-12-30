@@ -16,15 +16,17 @@ use crate::{
         button, card,
         checkbox::{labelled_checkbox, labelled_radio},
         form,
-        label::display_label,
+        label::{display_label, LABEL_MIN_WIDTH},
         pill, scrollable, section,
         text::{caption, new, P1_SIZE},
         tooltip,
     },
-    icon, theme,
-    widget::{Column, Container, Element, SpaceExt, Stack},
+    icon, p_row, theme,
+    widget::{priority, Column, Container, Element, SpaceExt, Stack},
 };
 
+/// Room for the checkbox and the narrowest coin label.
+const COIN_SELECT_MIN_WIDTH: u32 = LABEL_MIN_WIDTH + 30;
 const COIN_LIST_MAX_HEIGHT: f32 = 300.0;
 const COIN_LIST_MAX_HEIGHT_TALL: f32 = 450.0;
 const FEERATE_INPUT_WIDTH: f32 = 160.0;
@@ -392,18 +394,6 @@ pub fn coin_selection<'a, M: 'a>(rows: Vec<Element<'a, M>>, tall: bool) -> Eleme
 }
 
 const COMPACT_PILL_WIDTH: f32 = 1400.0;
-const DASHBOARD_PADDING: f32 = 380.0;
-const MIN_LABEL_LEN: usize = 20;
-const MAX_LABEL_LEN: usize = 75;
-const LABEL_SCALE_MIN_WIDTH: f32 = 1000.0;
-const LABEL_SCALE_MAX_WIDTH: f32 = 1600.0;
-
-fn label_len(available_width: f32) -> usize {
-    let width = available_width - DASHBOARD_PADDING;
-    let t = ((width - LABEL_SCALE_MIN_WIDTH) / (LABEL_SCALE_MAX_WIDTH - LABEL_SCALE_MIN_WIDTH))
-        .clamp(0.0, 1.0);
-    MIN_LABEL_LEN + (t * (MAX_LABEL_LEN - MIN_LABEL_LEN) as f32).round() as usize
-}
 
 pub fn coin_row<'a, M: Clone + 'static>(
     label: &Label,
@@ -413,7 +403,7 @@ pub fn coin_row<'a, M: Clone + 'static>(
     toggle: M,
     available_width: f32,
 ) -> Element<'a, M> {
-    let coin_label = display_label(label, new::B3_MEDIUM_SPEC, Some(label_len(available_width)));
+    let coin_label = display_label(label, new::B3_MEDIUM_SPEC);
 
     let timelock_pill: Container<M> = match status {
         CoinStatus::Spent => pill::spent(),
@@ -426,8 +416,8 @@ pub fn coin_row<'a, M: Clone + 'static>(
 
     let select = labelled_checkbox(coin_label, selected, move |_| toggle.clone());
 
-    row![
-        select,
+    p_row![
+        priority::truncate(1, COIN_SELECT_MIN_WIDTH, select),
         Space::fill_width(),
         timelock_pill,
         amount::amount_with_font(amount, new::B3_MEDIUM_SPEC)

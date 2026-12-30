@@ -6,17 +6,19 @@ use crate::{
     views::format_last_edit_info,
 };
 use iced::{
-    widget::{checkbox, column, row, Space},
+    mouse,
+    widget::{column, mouse_area, row, Space},
     Alignment,
 };
 use liana_i18n::t;
 use liana_ui::{
     component::{
         button::{btn_cancel, btn_save},
+        checkbox::labelled_checkbox,
         form,
+        list::KEY_ALIAS_WIDTH,
         modal::{modal_view, ModalWidth},
-        pick_list,
-        text::{self, short_email, truncate},
+        pick_list, text,
     },
     spacing::{HSpacing, VSpacing},
     theme,
@@ -27,6 +29,20 @@ use std::fmt;
 fn compact_label<'a>(label: impl Into<String>) -> Element<'a, Msg> {
     text::new::b5_medium(label.into())
         .style(theme::text::primary)
+        .into()
+}
+
+/// The name of a key and, when it has one, its identity in parentheses.
+fn key_label(name: String, identity: String) -> Element<'static, Msg> {
+    let name = TruncatedText::new(name, text::new::CAPTION_SPEC).tooltip();
+    if identity.is_empty() {
+        return name.into();
+    }
+    let identity = TruncatedText::new(format!("({identity})"), text::new::CAPTION_SPEC)
+        .middle_before('@')
+        .tooltip();
+    row![Container::new(name).max_width(KEY_ALIAS_WIDTH), identity]
+        .spacing(HSpacing::XS)
         .into()
 }
 
@@ -86,33 +102,18 @@ pub fn edit_path_modal_view<'a>(
         let mut col = column![].spacing(VSpacing::S);
         for (key_id, key) in state.app.keys().iter() {
             let is_selected = modal_state.selected_key_ids.contains(key_id);
-            let mut name = if key.alias.is_empty() {
+            let name = if key.alias.is_empty() {
                 t!("business-key-number", id = key_id)
             } else {
                 key.alias.clone()
             };
-            let mut identity_str = key.identity.to_string();
-            let label = if identity_str.is_empty() {
-                truncate(&name, 40)
-            } else {
-                let mut name_len = name.chars().count();
-                let id_len = identity_str.chars().count();
-                if (name_len + id_len) > 50 {
-                    if name_len > 20 {
-                        name_len = 20;
-                        name = truncate(&name, name_len);
-                    }
-                    if (name_len + id_len) > 50 {
-                        identity_str = short_email(&identity_str, 30);
-                    }
-                }
-                format!("{name} ({identity_str})")
-            };
-            col = col.push(
-                checkbox(is_selected)
-                    .label(label)
-                    .on_toggle(move |_| Msg::TemplateToggleKeyInPath(*key_id)),
-            );
+            let toggle = Msg::TemplateToggleKeyInPath(*key_id);
+            let label = mouse_area(key_label(name, key.identity.to_string()))
+                .interaction(mouse::Interaction::Pointer)
+                .on_press(toggle.clone());
+            col = col.push(labelled_checkbox(label, is_selected, move |_| {
+                toggle.clone()
+            }));
         }
         col
     };
