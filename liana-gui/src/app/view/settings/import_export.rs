@@ -46,9 +46,11 @@ pub fn import_export<'a>(
     let description =
         new::b2(t!("settings-import-export-description")).style(theme::text::secondary);
 
-    let paths = derivation_paths_checkbox(encrypted_backup_privacy_mode, |privacy_mode| {
+    let on_privacy_mode = |privacy_mode| -> Message {
         SettingsMessage::EncryptedBackupPrivacyMode(privacy_mode).into()
-    });
+    };
+
+    let paths = derivation_paths_checkbox(encrypted_backup_privacy_mode, on_privacy_mode);
     let export_encrypted_descriptor = export_section_with_footer(
         ImportExportKind::ExportEncryptedDescriptor,
         Message::Settings(SettingsMessage::ExportEncryptedDescriptor),
@@ -75,10 +77,17 @@ pub fn import_export<'a>(
         encrypt_wallet_backup,
         |encrypt| SettingsMessage::EncryptWalletBackup(encrypt).into(),
     );
+    let wallet_paths = encrypt_wallet_backup
+        .then(|| derivation_paths_checkbox(encrypted_backup_privacy_mode, on_privacy_mode));
+    let wallet_options = row![encrypt, wallet_paths]
+        .spacing(HSpacing::XL)
+        .align_y(Vertical::Center)
+        .wrap()
+        .vertical_spacing(VSpacing::S);
     let export_wallet = export_section_with_footer(
         ImportExportKind::ExportWallet,
         Message::Settings(SettingsMessage::ExportWallet),
-        encrypt,
+        wallet_options,
     );
 
     let import_wallet = export_section(
