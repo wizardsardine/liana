@@ -44,8 +44,7 @@ now built with Nix instead of Guix, and the Windows application ships as an inst
 - Verify an address on any tracked device holding a key of the wallet, USB or QR. For a QR device,
   a toggle in the QR code settings switches between BIP-377 and the Specter DIY address QR.
 - Wallet backup: export it in the BIP-139 format, encrypted with BIP-138 by default, with the
-  device registrations. BIP-139 bip388 wallet policy accounts are imported, and a backup can be
-  decrypted with a key scanned by QR code.
+  device registrations. A backup can be decrypted with a key scanned by QR code.
 - Add "Buy" and "Sell" buttons next to the balance on the home page, and a "Fund your wallet" card
   on an empty wallet. They open our partner page in the browser: nothing is bought or sold in the
   application, and no address, balance or other wallet data is sent. A "Buy and sell buttons"
