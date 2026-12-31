@@ -95,6 +95,7 @@ impl SettingsUI<Msg> for BusinessSettingsUI {
             Msg::SelectSection(section) => self.on_select_section(section),
             Msg::DevicesSection
             | Msg::RegisterWallet
+            | Msg::CopyDescriptor
             | Msg::ExportEncryptedDescriptor
             | Msg::ExportWallet
             | Msg::EncryptWalletBackup(_)
@@ -232,6 +233,9 @@ impl State for BusinessSettingsUI {
             }
             Msg::DevicesSection => view::Message::Settings(view::SettingsMessage::DevicesSection),
             Msg::RegisterWallet => view::Message::Settings(view::SettingsMessage::RegisterWallet),
+            Msg::CopyDescriptor => {
+                view::Message::Clipboard(self.wallet.main_descriptor.to_string())
+            }
             Msg::ExportEncryptedDescriptor => {
                 view::Message::Settings(view::SettingsMessage::ExportEncryptedDescriptor)
             }
